@@ -26,8 +26,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-          name:setup bun 
-          uses:oven dash sh/setup bun at v1 
+          
+            name:setup bun 
+            uses:oven-sh/setup-bin@v1i 
       - name: Install dependencies
         run: Bun install
 
