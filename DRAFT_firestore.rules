@@ -1,0 +1,238 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidTimeStr(t) {
+      return t is string && t.size() == 5 && t.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidDateKey(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidReminderSettings(rs) {
+      return rs is map
+        && rs.keys().hasAll(['startReminderEnabled', 'endReminderEnabled', 'soundEnabled', 'vibrationEnabled', 'leadMinutes'])
+        && rs.keys().hasOnly(['startReminderEnabled', 'endReminderEnabled', 'soundEnabled', 'vibrationEnabled', 'leadMinutes'])
+        && rs.startReminderEnabled is bool
+        && rs.endReminderEnabled is bool
+        && rs.soundEnabled is bool
+        && rs.vibrationEnabled is bool
+        && rs.leadMinutes is int
+        && rs.leadMinutes >= 0
+        && rs.leadMinutes <= 60;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'dailyGoalMinutes', 'theme', 'reminderSettings', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'dailyGoalMinutes', 'theme', 'reminderSettings', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 15 && data.dailyGoalMinutes <= 960
+        && data.theme in ['dark', 'light']
+        && isValidReminderSettings(data.reminderSettings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'description', 'category', 'startTime', 'endTime', 'daysOfWeek', 'repeatOption', 'specificDate', 'color', 'reminderEnabled', 'paused', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'description', 'category', 'startTime', 'endTime', 'daysOfWeek', 'repeatOption', 'specificDate', 'color', 'reminderEnabled', 'paused', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 400
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && isValidTimeStr(data.startTime)
+        && isValidTimeStr(data.endTime)
+        && data.daysOfWeek is list && data.daysOfWeek.size() >= 1 && data.daysOfWeek.size() <= 7
+        && data.daysOfWeek[0] is int && data.daysOfWeek[0] >= 0 && data.daysOfWeek[0] <= 6
+        && data.repeatOption in ['daily', 'weekdays', 'weekends', 'custom', 'once']
+        && data.specificDate is string && (data.specificDate.size() == 0 || isValidDateKey(data.specificDate))
+        && data.color is string && data.color.size() >= 1 && data.color.size() <= 20
+        && data.reminderEnabled is bool
+        && data.paused is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompletion(data, userId) {
+      return data.keys().hasAll(['userId', 'taskId', 'taskTitle', 'category', 'dateKey', 'scheduledStart', 'scheduledEnd', 'plannedMinutes', 'status', 'completedAt', 'onTime', 'reason', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'taskId', 'taskTitle', 'category', 'dateKey', 'scheduledStart', 'scheduledEnd', 'plannedMinutes', 'status', 'completedAt', 'onTime', 'reason', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.taskId)
+        && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && isValidDateKey(data.dateKey)
+        && isValidTimeStr(data.scheduledStart)
+        && isValidTimeStr(data.scheduledEnd)
+        && data.plannedMinutes is int && data.plannedMinutes >= 1 && data.plannedMinutes <= 1440
+        && data.status in ['completed', 'missed']
+        && data.completedAt is string && data.completedAt.size() <= 40
+        && data.onTime is bool
+        && data.reason is string && data.reason.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyActivity(data, userId, dateKey) {
+      return data.keys().hasAll(['userId', 'dateKey', 'totalTasks', 'completedTasks', 'missedTasks', 'pendingTasks', 'plannedMinutes', 'completedMinutes', 'completionPercentage', 'disciplineScore', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'dateKey', 'totalTasks', 'completedTasks', 'missedTasks', 'pendingTasks', 'plannedMinutes', 'completedMinutes', 'completionPercentage', 'disciplineScore', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.dateKey == dateKey
+        && isValidDateKey(data.dateKey)
+        && data.totalTasks is int && data.totalTasks >= 0 && data.totalTasks <= 200
+        && data.completedTasks is int && data.completedTasks >= 0 && data.completedTasks <= 200
+        && data.missedTasks is int && data.missedTasks >= 0 && data.missedTasks <= 200
+        && data.pendingTasks is int && data.pendingTasks >= 0 && data.pendingTasks <= 200
+        && data.plannedMinutes is int && data.plannedMinutes >= 0 && data.plannedMinutes <= 2880
+        && data.completedMinutes is int && data.completedMinutes >= 0 && data.completedMinutes <= 2880
+        && data.completionPercentage is int && data.completionPercentage >= 0 && data.completionPercentage <= 100
+        && data.disciplineScore is int && data.disciplineScore >= 0 && data.disciplineScore <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachMessage(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'role', 'content', 'createdAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 4000
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'dailyGoalMinutes', 'theme', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['reminderSettings', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(taskId)
+          && isVerifiedOwner(userId)
+          && isValidTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(taskId)
+          && isVerifiedOwner(userId)
+          && isValidTask(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'startTime', 'endTime', 'daysOfWeek', 'repeatOption', 'specificDate', 'color', 'reminderEnabled', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['paused', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(taskId) && isVerifiedOwner(userId);
+      }
+
+      match /completions/{completionId} {
+        allow get: if isValidId(userId) && isValidId(completionId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(completionId)
+          && isVerifiedOwner(userId)
+          && isValidCompletion(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(completionId)
+          && isVerifiedOwner(userId)
+          && isValidCompletion(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().taskId == existing().taskId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['reason', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'onTime', 'reason', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(completionId) && isVerifiedOwner(userId);
+      }
+
+      match /dailyActivity/{dateKey} {
+        allow get: if isValidId(userId) && isValidDateKey(dateKey) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidDailyActivity(incoming(), userId, dateKey)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidDateKey(dateKey)
+          && isVerifiedOwner(userId)
+          && isValidDailyActivity(incoming(), userId, dateKey)
+          && incoming().userId == existing().userId
+          && incoming().dateKey == existing().dateKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalTasks', 'completedTasks', 'missedTasks', 'pendingTasks',
+            'plannedMinutes', 'completedMinutes', 'completionPercentage',
+            'disciplineScore', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidDateKey(dateKey) && isVerifiedOwner(userId);
+      }
+
+      match /coachMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(messageId)
+          && isVerifiedOwner(userId)
+          && isValidCoachMessage(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

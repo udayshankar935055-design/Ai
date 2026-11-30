@@ -1,0 +1,407 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, preferences, goals, and reminder configuration.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name.",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (owner-only PII).",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL.",
+          "maxLength": 500
+        },
+        "dailyGoalMinutes": {
+          "type": "integer",
+          "description": "Daily target focus minutes."
+        },
+        "weeklyGoalTasks": {
+          "type": "integer",
+          "description": "Weekly completed task target."
+        },
+        "monthlyGoalTasks": {
+          "type": "integer",
+          "description": "Monthly completed task target."
+        },
+        "theme": {
+          "type": "string",
+          "description": "UI theme preference.",
+          "enum": ["dark", "light"]
+        },
+        "reminderSettings": {
+          "type": "object",
+          "description": "Start/end reminder preferences, sound tone, and vibration flags."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "dailyGoalMinutes", "theme", "reminderSettings", "createdAt", "updatedAt"]
+    },
+    "DisciplineTask": {
+      "title": "DisciplineTask",
+      "description": "Scheduled timetable task with start/end time, priority, days, and reminder preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Task name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional task description.",
+          "maxLength": 400
+        },
+        "category": {
+          "type": "string",
+          "description": "Task category.",
+          "maxLength": 40
+        },
+        "priority": {
+          "type": "string",
+          "description": "Task priority level.",
+          "enum": ["high", "medium", "low"]
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Start time in HH:MM 24-hour format.",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "End time in HH:MM 24-hour format.",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "daysOfWeek": {
+          "type": "array",
+          "description": "Day indexes (0=Sun through 6=Sat)."
+        },
+        "repeatOption": {
+          "type": "string",
+          "description": "Recurrence mode.",
+          "enum": ["daily", "weekdays", "weekends", "custom", "once"]
+        },
+        "specificDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD date when repeatOption is once, otherwise empty string.",
+          "maxLength": 10
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color token for task card accent.",
+          "maxLength": 20
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether start/end reminders are enabled."
+        },
+        "paused": {
+          "type": "boolean",
+          "description": "Whether task is paused."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "description", "category", "startTime", "endTime", "daysOfWeek", "repeatOption", "specificDate", "color", "reminderEnabled", "paused", "createdAt", "updatedAt"]
+    },
+    "CompletionRecord": {
+      "title": "CompletionRecord",
+      "description": "Outcome record for a scheduled task on a specific date.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "scheduledStart": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "scheduledEnd": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "plannedMinutes": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "missed"]
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "onTime": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "taskId", "taskTitle", "category", "dateKey", "scheduledStart", "scheduledEnd", "plannedMinutes", "status", "completedAt", "onTime", "reason", "createdAt", "updatedAt"]
+    },
+    "DailyActivity": {
+      "title": "DailyActivity",
+      "description": "Daily discipline score and completion rollup for a date.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "totalTasks": { "type": "integer" },
+        "completedTasks": { "type": "integer" },
+        "missedTasks": { "type": "integer" },
+        "pendingTasks": { "type": "integer" },
+        "plannedMinutes": { "type": "integer" },
+        "completedMinutes": { "type": "integer" },
+        "completionPercentage": { "type": "integer" },
+        "disciplineScore": { "type": "integer" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "dateKey", "totalTasks", "completedTasks", "missedTasks", "pendingTasks", "plannedMinutes", "completedMinutes", "completionPercentage", "disciplineScore", "updatedAt"]
+    },
+    "CoachMessage": {
+      "title": "CoachMessage",
+      "description": "Persisted AI Discipline Teacher conversation message.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "role", "content", "createdAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Logged Pomodoro or deep-focus study session linked optionally to a task.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "taskTitle": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["pomodoro", "deep_work", "task_block", "custom"]
+        },
+        "plannedMinutes": { "type": "integer" },
+        "completedMinutes": { "type": "integer" },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "taskId", "taskTitle", "mode", "plannedMinutes", "completedMinutes", "dateKey", "completedAt", "createdAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "Recurring daily personal discipline habit.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "targetDaysPerWeek": { "type": "integer" },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "archived": { "type": "boolean" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "category", "targetDaysPerWeek", "color", "archived", "createdAt", "updatedAt"]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Daily check-in log for a habit.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "habitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "completed": { "type": "boolean" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "habitId", "dateKey", "completed", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and settings."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DisciplineTask" },
+      "description": "Owner-only scheduled tasks."
+    },
+    "/users/{userId}/completions/{completionId}": {
+      "schema": { "$ref": "#/entities/CompletionRecord" },
+      "description": "Owner-only task completion/missed outcome records."
+    },
+    "/users/{userId}/dailyActivity/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyActivity" },
+      "description": "Owner-only daily performance and discipline score snapshots."
+    },
+    "/users/{userId}/coachMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoachMessage" },
+      "description": "Owner-only AI Discipline Teacher chat history."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Owner-only Pomodoro and deep focus timer logs."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "Owner-only daily habit definitions."
+    },
+    "/users/{userId}/habitLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLog" },
+      "description": "Owner-only daily habit check-in records."
+    }
+  }
+}

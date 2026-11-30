@@ -1,0 +1,517 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlarmClock,
+  BatteryCharging,
+  Bell,
+  CheckCircle2,
+  ExternalLink,
+  Mic,
+  RefreshCw,
+  ShieldAlert,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { useDiscipline } from '../context/DisciplineContext';
+import {
+  NOTIF_PERMISSION_ASKED_KEY,
+  NotificationPermissionReport,
+  getNotificationPermissionReport,
+  openAndroidAppInfoSettings,
+  openAndroidBatterySettings,
+  openAndroidExactAlarmSettings,
+  requestAppNotificationPermissions,
+} from '../services/notificationService';
+
+export const NOTIF_SETUP_DISMISSED_KEY = 'disciplinex_notif_setup_dismissed_v1';
+const MIC_PROMPTED_ONCE_KEY = 'disciplinex_mic_prompted_once_v1';
+
+type MicSetupStatus = 'checking' | 'prompt' | 'granted' | 'denied' | 'unavailable';
+
+interface BackgroundNotificationSetupModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const BackgroundNotificationSetupModal: React.FC<
+  BackgroundNotificationSetupModalProps
+> = ({ open, onClose }) => {
+  const { resyncNativeNotifications } = useDiscipline();
+  const [report, setReport] = useState<NotificationPermissionReport | null>(null);
+  const [micStatus, setMicStatus] = useState<MicSetupStatus>('checking');
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState('');
+
+  const isAndroidNative =
+    Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+
+  const checkMicrophoneAvailability = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicStatus('unavailable');
+      return;
+    }
+
+    try {
+      if (navigator.mediaDevices.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasAudioInput = devices.some((d) => d.kind === 'audioinput');
+        if (devices.length > 0 && !hasAudioInput) {
+          setMicStatus('unavailable');
+          return;
+        }
+      }
+
+      if (navigator.permissions?.query) {
+        const perm = await navigator.permissions.query({
+          name: 'microphone' as PermissionName,
+        });
+        if (perm.state === 'granted') {
+          setMicStatus('granted');
+          return;
+        }
+        if (perm.state === 'denied') {
+          setMicStatus('denied');
+          return;
+        }
+      }
+      setMicStatus('prompt');
+    } catch {
+      setMicStatus('prompt');
+    }
+  }, []);
+
+  const refreshReport = useCallback(async () => {
+    const [next] = await Promise.all([
+      getNotificationPermissionReport(),
+      checkMicrophoneAvailability(),
+    ]);
+    setReport(next);
+  }, [checkMicrophoneAvailability]);
+
+  useEffect(() => {
+    if (!open) return;
+    setStatusNotice('');
+    void refreshReport();
+
+    const handleResume = () => {
+      if (document.visibilityState === 'hidden') return;
+      void refreshReport();
+      if (isAndroidNative) {
+        void resyncNativeNotifications();
+      }
+    };
+
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+    return () => {
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
+  }, [isAndroidNative, open, refreshReport, resyncNativeNotifications]);
+
+  if (!open) return null;
+
+  const notifGranted = Boolean(report?.granted);
+  const exactGranted = report?.exactAlarmStatus === 'granted';
+  const batteryUnrestricted = report?.batteryOptimization === 'unrestricted';
+  const allAndroidReady =
+    isAndroidNative && notifGranted && exactGranted && batteryUnrestricted;
+
+  const handleEnableMicrophone = async () => {
+    try {
+      localStorage.setItem(MIC_PROMPTED_ONCE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicStatus('unavailable');
+      setStatusNotice('No microphone detected on this device. You can still type questions anytime.');
+      return;
+    }
+    setBusyAction('mic');
+    setStatusNotice('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      try {
+        localStorage.setItem('disciplinex_mic_granted_once_v1', '1');
+        localStorage.removeItem('disciplinex_mic_denied_once_v1');
+      } catch {
+        // Ignore storage errors
+      }
+      setMicStatus('granted');
+      setStatusNotice('Microphone enabled for Voice AI.');
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        setMicStatus('unavailable');
+        setStatusNotice('No microphone hardware found. You can still type everything cleanly.');
+      } else {
+        try {
+          localStorage.setItem('disciplinex_mic_denied_once_v1', '1');
+          localStorage.removeItem('disciplinex_mic_granted_once_v1');
+        } catch {
+          // Ignore storage errors
+        }
+        setMicStatus('denied');
+        setStatusNotice(
+          'Microphone permission was not granted. You can type anytime or turn on Microphone later in App Info.'
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleEnableNotifications = async () => {
+    setBusyAction('notif');
+    setStatusNotice('');
+    try {
+      try {
+        localStorage.setItem(NOTIF_PERMISSION_ASKED_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      const next = await requestAppNotificationPermissions();
+      setReport(next);
+      if (next.granted) {
+        await resyncNativeNotifications();
+        await refreshReport();
+        setStatusNotice('Notifications enabled and scheduled alarms synced.');
+      } else {
+        setStatusNotice(
+          'Permission blocked. Tap "Open App Info" below and turn ON Notifications.'
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOpenExactAlarm = async () => {
+    setBusyAction('exact');
+    setStatusNotice('');
+    try {
+      await openAndroidExactAlarmSettings();
+      await resyncNativeNotifications();
+      await refreshReport();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOpenBattery = async () => {
+    setBusyAction('battery');
+    setStatusNotice('');
+    try {
+      await openAndroidBatterySettings();
+      await refreshReport();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOpenAppInfo = async () => {
+    setBusyAction('appinfo');
+    setStatusNotice('');
+    try {
+      await openAndroidAppInfoSettings();
+      await refreshReport();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="bg-notif-setup-title"
+    >
+      <div className="w-full max-w-xl md:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#0D1428] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-2xl">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="bg-notif-setup-title"
+                className="text-base sm:text-lg font-bold font-display text-slate-900 dark:text-white"
+              >
+                First-Launch Permissions Setup
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Quick one-time setup for Voice AI microphone &amp; task reminder notifications. Shown only once after install.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close setup guide"
+            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {!isAndroidNative && (
+          <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 px-4 py-3 text-xs text-indigo-700 dark:text-indigo-200 leading-relaxed flex items-start gap-2.5">
+            <Smartphone className="w-4 h-4 shrink-0 mt-0.5 text-indigo-500" />
+            <span>
+              Allow the permissions you want below. Closed-app and lock-screen alarms activate automatically in the{' '}
+              <strong>Android app</strong>.
+            </span>
+          </div>
+        )}
+
+        {allAndroidReady && micStatus !== 'prompt' && (
+          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            All permissions and Android background reminder settings are ready!
+          </div>
+        )}
+
+        {statusNotice && (
+          <div className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
+            {statusNotice}
+          </div>
+        )}
+
+        {/* Checklist Items */}
+        <div className="space-y-3">
+          {/* 1. Microphone Permission (Optional / Hardware-checked) */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Mic className="w-4 h-4 text-violet-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    1. Microphone Access (For Voice AI)
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    {micStatus === 'unavailable'
+                      ? 'No microphone detected on this device — skipped automatically. You can type questions anytime.'
+                      : 'Optional: allow microphone so you can speak naturally to ask questions or schedule tasks hands-free.'}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                  micStatus === 'granted'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                    : micStatus === 'unavailable'
+                      ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                {micStatus === 'granted'
+                  ? 'Enabled'
+                  : micStatus === 'unavailable'
+                    ? 'No Mic'
+                    : micStatus === 'denied'
+                      ? 'Blocked'
+                      : 'Optional'}
+              </span>
+            </div>
+            {(micStatus === 'prompt' || micStatus === 'denied') && (
+              <button
+                type="button"
+                disabled={busyAction === 'mic'}
+                onClick={() => void handleEnableMicrophone()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Mic className="w-3.5 h-3.5" />
+                {micStatus === 'denied'
+                  ? 'Retry Microphone Access'
+                  : typeof localStorage !== 'undefined' &&
+                      localStorage.getItem(MIC_PROMPTED_ONCE_KEY) === '1'
+                    ? 'Enable Microphone'
+                    : 'Allow Microphone Access'}
+              </button>
+            )}
+          </div>
+
+          {/* 2. Notification Permission */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Bell className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    2. Allow App Notifications (Android &amp; Reminders)
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    Needed so timetable task reminders and Focus completion alerts appear in your phone notification bar.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                  notifGranted
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                {notifGranted ? 'Enabled' : 'Turn On'}
+              </span>
+            </div>
+            {!notifGranted && (
+              <button
+                type="button"
+                disabled={busyAction === 'notif'}
+                onClick={() => void handleEnableNotifications()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                Allow Notification Permission
+              </button>
+            )}
+          </div>
+
+          {/* 3. Exact Alarm Setting */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlarmClock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    3. Allow Alarms &amp; Reminders (Exact Alarm)
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    Go to <strong>App Info → Alarms &amp; reminders → Allow</strong>. Without this on Android 12+, the phone may delay notifications by several minutes.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                  isAndroidNative
+                    ? exactGranted
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {isAndroidNative ? (exactGranted ? 'Allowed' : 'Turn On') : 'Android 12+'}
+              </span>
+            </div>
+            {isAndroidNative && !exactGranted && (
+              <button
+                type="button"
+                disabled={busyAction === 'exact'}
+                onClick={() => void handleOpenExactAlarm()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open Exact Alarm Setting
+              </button>
+            )}
+          </div>
+
+          {/* 4. Battery Unrestricted */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <BatteryCharging className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    4. Battery Optimization → Unrestricted
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    Open <strong>Phone Settings → Apps → DISCIPLINEX AI → Battery → Unrestricted</strong> (or <em>No restrictions</em>) so battery saver does not stop alarms when the screen is off.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                  isAndroidNative
+                    ? batteryUnrestricted
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {isAndroidNative
+                  ? batteryUnrestricted
+                    ? 'Unrestricted'
+                    : 'Optimize Off'
+                  : 'Required'}
+              </span>
+            </div>
+            {isAndroidNative && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={busyAction === 'battery'}
+                  onClick={() => void handleOpenBattery()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open Battery Optimization
+                </button>
+                <button
+                  type="button"
+                  disabled={busyAction === 'appinfo'}
+                  onClick={() => void handleOpenAppInfo()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open App Info
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 5. Autostart + Force Stop Warning */}
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-violet-500 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  5. Autostart (Xiaomi / Vivo / Oppo / Realme) &amp; Usage Tip
+                </p>
+                <ul className="text-xs text-slate-600 dark:text-slate-400 space-y-1 list-disc pl-4 leading-relaxed">
+                  <li>
+                    On <strong>Xiaomi, Redmi, Poco, Vivo, Oppo, Realme, OnePlus</strong>, turn ON <strong>Autostart / Background Launch</strong> in App Info so alarms trigger after closing or rebooting.
+                  </li>
+                  <li>
+                    Normal swipe-close from Recents keeps alarms active, but tapping <strong>Force Stop</strong> in Android Settings pauses all alarms until you reopen the app.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Buttons */}
+        <div className="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <button
+              type="button"
+              onClick={() => void refreshReport()}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-indigo-500" />
+              Refresh Status
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-semibold cursor-pointer"
+            >
+              Got It
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center sm:text-left">
+            Shown once on first launch. You can reopen this anytime from Profile &amp; Settings → Phone Setup Guide.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};

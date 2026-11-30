@@ -1,0 +1,10 @@
+{
+  "name": "DISCIPLINEX AI",
+  "short_name": "DISCIPLINEX",
+  "description": "Intelligent student and personal discipline platform with smart timetables, focus timers, habit tracking, start/end reminders, and AI coaching.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070B19",
+  "theme_color": "#070B19",
+  "orientation": "portrait-primary"
+}

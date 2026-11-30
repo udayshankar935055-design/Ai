@@ -1,0 +1,6 @@
+{
+  "name": "DISCIPLINEX AI",
+  "description": "Student and personal discipline management platform with smart timetables, start/end reminders, real-time analytics, and AI discipline coaching.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
