@@ -1,3 +1,4 @@
+
 name: Build Android APK & Mobile Release
 
 on:
@@ -10,40 +11,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: '22'
 
+      # 3. Setup Bun
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      # 4. Setup Java
       - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
+      # 5. Setup Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
           packages: platform-tools
 
+      # 6. Install Android Build Tools
+      - name: Install Android Build Tools
+        run: |
+          sdkmanager --install "build-tools;35.0.0"
+          sdkmanager --licenses
+
+      # 7. Verify Android SDK
       - name: Verify Android SDK
         run: |
-          echo "Android SDK location:"
-          echo "$ANDROID_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
           sdkmanager --version
           adb --version
+          ls "$ANDROID_HOME/build-tools"
 
+      # 8. Install dependencies
       - name: Install dependencies
         run: bun install
 
-      - name: Build web bundle & sync Capacitor Android
+      # 9. Build web app and sync Capacitor
+      - name: Build Web & Sync Android
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || '' }}
         run: |
@@ -51,36 +66,24 @@ jobs:
           npx cap sync android
           node scripts/configure-android.mjs
 
-      - name: Make Gradle wrapper executable
+      # 10. Make Gradle executable
+      - name: Make Gradle executable
         run: chmod +x android/gradlew
 
+      # 11. Build Debug APK
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Build Mobile Release AAB & APK
+      # 12. Build Release APK and AAB
+      - name: Build Release APK & AAB
         working-directory: android
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > app/release-keystore.jks
+          ./gradlew assembleRelease bundleRelease --no-daemon
 
-            ./gradlew bundleRelease assembleRelease --no-daemon \
-              -Pandroid.injected.signing.store.file=app/release-keystore.jks \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="${KEY_PASS:-$KEYSTORE_PASS}"
-
-            rm -f app/release-keystore.jks
-          else
-            ./gradlew bundleRelease assembleRelease --no-daemon
-          fi
-                - name: Sign Android Release APK
-        id: sign_app
+      # 13. Sign Release APK
+      - name: Sign Android Release APK
+        id: sign_apk
         uses: r0adkll/sign-android-release@v1
         with:
           releaseDirectory: android/app/build/outputs/apk/release
@@ -90,9 +93,22 @@ jobs:
           keyPassword: ${{ secrets.ANDROID_KEY_PASSWORD }}
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
-          steps.sign_app.outputs.signedReleaseFile 
 
-      - name: Upload Android Debug APK
+      # 14. Sign Release AAB
+      - name: Sign Android Release AAB
+        id: sign_aab
+        uses: r0adkll/sign-android-release@v1
+        with:
+          releaseDirectory: android/app/build/outputs/bundle/release
+          signingKeyBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyPassword: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: "35.0.0"
+
+      # 15. Upload Debug APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: disciplinex-ai-debug-apk
@@ -100,12 +116,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Mobile Release
+      # 16. Upload Signed Release APK
+      - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: disciplinex-ai-mobile-release
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: ignore
+          name: disciplinex-ai-signed-release-apk
+          path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
+          if-no-files-found: error
           retention-days: 30
+
+      # 17. Upload Signed Release AAB
+      - name: Upload Signed Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: disciplinex-ai-signed-release-aab
+          path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
+          if-no-files-found: error
+          retention-days: 30
+          
