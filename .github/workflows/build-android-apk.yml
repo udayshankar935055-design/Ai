@@ -14,28 +14,30 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Setup Java 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-       -name: setup bun 
-       uses: oven-sh/setup-bun@v1i 
+
       - name: Install dependencies
-        run: Bun install
+        run: bun install
 
       - name: Build web bundle & sync Capacitor Android
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || '' }}
         run: |
-          npm run build
+          bun run build
           npx cap sync android
           node scripts/configure-android.mjs
 
@@ -83,3 +85,4 @@ jobs:
             android/app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
           retention-days: 30
+          
