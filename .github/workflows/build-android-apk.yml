@@ -6,59 +6,61 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
+      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      # 2. Setup Node.js
+      # 2. Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: '22'
 
-      # 3. Setup Bun
+      # 3. Bun
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      # 4. Setup Java
+      # 4. Java
       - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      # 5. Setup Android SDK
+      # 5. Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          packages: platform-tools
 
-      # 6. Install Android Build Tools
+      # 6. Android Build Tools
       - name: Install Android Build Tools
         run: |
           sdkmanager --install "build-tools;35.0.0"
           sdkmanager --licenses
 
-      # 7. Verify Android SDK
+      # 7. Verify SDK
       - name: Verify Android SDK
         run: |
+          echo "Checking Android SDK..."
           echo "ANDROID_HOME=$ANDROID_HOME"
           sdkmanager --version
           adb --version
-          ls "$ANDROID_HOME/build-tools"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          echo "Android SDK ready"
 
       # 8. Install dependencies
       - name: Install dependencies
         run: bun install
 
-      # 9. Build web app and sync Capacitor
-      - name: Build Web & Sync Android
+      # 9. Build Web App
+      - name: Build Web & Sync Capacitor
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || '' }}
         run: |
@@ -66,8 +68,8 @@ jobs:
           npx cap sync android
           node scripts/configure-android.mjs
 
-      # 10. Make Gradle executable
-      - name: Make Gradle executable
+      # 10. Gradle permission
+      - name: Make Gradle Executable
         run: chmod +x android/gradlew
 
       # 11. Build Debug APK
@@ -81,7 +83,38 @@ jobs:
         run: |
           ./gradlew assembleRelease bundleRelease --no-daemon
 
-      # 13. Sign Release APK
+      # 13. Validate Keystore before signing
+      - name: Validate Android Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -e
+
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Android signing secrets are missing"
+            exit 1
+          fi
+
+          KEYSTORE_FILE="$RUNNER_TEMP/release-keystore.jks"
+
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Decoded keystore file is empty"
+            exit 1
+          fi
+
+          keytool -list \
+            -keystore "$KEYSTORE_FILE" \
+            -storepass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            > /dev/null
+
+          echo "Keystore validation successful"
+
+      # 14. Sign Release APK
       - name: Sign Android Release APK
         id: sign_apk
         uses: r0adkll/sign-android-release@v1
@@ -94,7 +127,7 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
 
-      # 14. Sign Release AAB
+      # 15. Sign Release AAB
       - name: Sign Android Release AAB
         id: sign_aab
         uses: r0adkll/sign-android-release@v1
@@ -107,7 +140,7 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
 
-      # 15. Upload Debug APK
+      # 16. Upload Debug APK
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -116,7 +149,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 16. Upload Signed Release APK
+      # 17. Upload Signed Release APK
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
@@ -125,7 +158,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 17. Upload Signed Release AAB
+      # 18. Upload Signed Release AAB
       - name: Upload Signed Release AAB
         uses: actions/upload-artifact@v4
         with:
@@ -133,4 +166,8 @@ jobs:
           path: ${{ steps.sign_aab.outputs.signedReleaseFile }}
           if-no-files-found: error
           retention-days: 30
-          
+
+      # 19. Cleanup
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
