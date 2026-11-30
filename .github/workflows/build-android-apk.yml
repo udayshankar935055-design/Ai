@@ -29,7 +29,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install dependencies
-        run: npm ci
+        run: Bun install
 
       - name: Build web bundle & sync Capacitor Android
         env:
