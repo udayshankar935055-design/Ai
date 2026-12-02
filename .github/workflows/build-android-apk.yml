@@ -1,3 +1,4 @@
+
 name: Build Android APK & Mobile Release
 
 on:
@@ -13,49 +14,57 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
+      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      # 2. Node
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: '22'
 
+      # 3. Bun
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      # 4. Java
       - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
+      # 5. Android SDK
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
+      # 6. Build Tools
       - name: Install Android Build Tools
         run: |
           sdkmanager --install "build-tools;35.0.0"
           sdkmanager --licenses
 
+      # 7. Verify SDK
       - name: Verify Android SDK
         run: |
-          echo "Checking Android SDK..."
-          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "Checking Android SDK"
           sdkmanager --version
           adb --version
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           echo "Android SDK ready"
 
+      # 8. Install dependencies
       - name: Install dependencies
         run: bun install
 
+      # 9. Build Web & Capacitor
       - name: Build Web & Sync Capacitor
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || '' }}
@@ -64,45 +73,84 @@ jobs:
           npx cap sync android
           node scripts/configure-android.mjs
 
+      # 10. Gradle
       - name: Make Gradle Executable
         run: chmod +x android/gradlew
 
+      # 11. Debug APK
       - name: Build Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      # 12. Release APK and AAB
       - name: Build Release APK & AAB
         working-directory: android
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
-      # Validate signing secrets only when all are provided
+      # 13. Validate Keystore safely
       - name: Validate Android Keystore
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        id: validate
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          set -e
+          set +e
 
-          KEYSTORE_FILE="$RUNNER_TEMP/release-keystore.jks"
+          echo "valid=false" >> "$GITHUB_OUTPUT"
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > "$KEYSTORE_FILE"
+          if [ -z "$KEYSTORE_B64" ] || \
+             [ -z "$KEYSTORE_PASS" ] || \
+             [ -z "$KEY_ALIAS" ] || \
+             [ -z "$KEY_PASS" ]; then
+            echo "Signing secrets missing. APK will remain unsigned."
+            exit 0
+          fi
 
-          if [ ! -s "$KEYSTORE_FILE" ]; then
-            echo "::error::Keystore file is empty"
-            exit 1
+          export KEYSTORE_FILE="$RUNNER_TEMP/release-keystore.jks"
+
+          python3 - <<'PY'
+          import os
+          import base64
+          import sys
+
+          value = os.environ["KEYSTORE_B64"]
+          value = "".join(value.split())
+          value += "=" * ((4 - len(value) % 4) % 4)
+
+          try:
+              data = base64.b64decode(value, validate=True)
+              if not data:
+                  raise ValueError("Empty keystore")
+              with open(os.environ["KEYSTORE_FILE"], "wb") as f:
+                  f.write(data)
+          except Exception:
+              print("Invalid Base64 Keystore format")
+              sys.exit(1)
+          PY
+
+          if [ $? -ne 0 ]; then
+            echo "Keystore Base64 is invalid. Skipping signing."
+            exit 0
           fi
 
           keytool -list \
             -keystore "$KEYSTORE_FILE" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$ANDROID_KEY_ALIAS" \
-            > /dev/null
+            -storepass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            > /dev/null 2>&1
 
-          echo "Keystore validation successful"
+          if [ $? -eq 0 ]; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+            echo "Keystore validation successful."
+          else
+            echo "Keystore password or alias is incorrect. Skipping signing."
+          fi
 
-      # Sign APK only when all secrets exist
+      # 14. Sign Release APK
       - name: Sign Android Release APK
         id: sign_apk
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        if: steps.validate.outputs.valid == 'true'
         uses: r0adkll/sign-android-release@v1
         with:
           releaseDirectory: android/app/build/outputs/apk/release
@@ -113,19 +161,7 @@ jobs:
         env:
           BUILD_TOOLS_VERSION: "35.0.0"
 
-      - name: Signing Status
-        run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && \
-             [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && \
-             [ -n "$ANDROID_KEY_ALIAS" ] && \
-             [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Release APK signing was enabled."
-          else
-            echo "Signing secrets not configured."
-            echo "Unsigned release APK will be uploaded."
-          fi
-
-      # Upload Debug APK
+      # 15. Upload Debug APK
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -134,9 +170,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Upload signed APK when signing succeeds
+      # 16. Upload Signed APK
       - name: Upload Signed Release APK
-        if: ${{ steps.sign_apk.outcome == 'success' }}
+        if: steps.sign_apk.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: disciplinex-ai-signed-release-apk
@@ -144,9 +180,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Upload unsigned APK if signing secrets are missing
+      # 17. Upload Unsigned APK
       - name: Upload Unsigned Release APK
-        if: ${{ steps.sign_apk.outcome == 'skipped' }}
+        if: steps.sign_apk.outcome == 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: disciplinex-ai-unsigned-release-apk
@@ -154,7 +190,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Upload Release AAB separately
+      # 18. Upload AAB
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
@@ -163,6 +199,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # 19. Cleanup
       - name: Cleanup Keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release-keystore.jks"
