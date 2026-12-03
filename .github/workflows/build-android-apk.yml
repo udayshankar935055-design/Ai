@@ -162,7 +162,7 @@ jobs:
 
       # 15. Upload Debug APK
       - name: Upload Debug APK
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: disciplinex-ai-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -172,7 +172,7 @@ jobs:
       # 16. Upload Signed APK
       - name: Upload Signed Release APK
         if: steps.sign_apk.outcome == 'success'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: disciplinex-ai-signed-release-apk
           path: ${{ steps.sign_apk.outputs.signedReleaseFile }}
@@ -182,7 +182,7 @@ jobs:
       # 17. Upload Unsigned APK
       - name: Upload Unsigned Release APK
         if: steps.sign_apk.outcome == 'skipped'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: disciplinex-ai-unsigned-release-apk
           path: android/app/build/outputs/apk/release/*.apk
@@ -191,7 +191,7 @@ jobs:
 
       # 18. Upload AAB
       - name: Upload Release AAB
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: disciplinex-ai-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
