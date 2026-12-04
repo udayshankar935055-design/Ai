@@ -388,6 +388,7 @@ const AppWorkspace: React.FC = () => {
         onClose={() => setTaskModalOpen(false)}
       />
       <ReminderPromptModal />
+      <button type="button" onClick={() => setNotifSetupOpen(true)} className="fixed right-4 bottom-24 lg:bottom-6 z-40 min-h-[44px] px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer" aria-label="Open notification setup and instructions"><Bell className="w-4 h-4" />Notification Setup</button>
       <BackgroundNotificationSetupModal
         open={notifSetupOpen}
         onClose={() => {
