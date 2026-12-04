@@ -59,16 +59,18 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           echo "Android SDK ready"
 
-      # 8. Install dependencies
+      # 8. Install dependencies from package.json. npm resolves the manifest
+      # directly so an older Bun lockfile cannot omit newly added native plugins.
       - name: Install dependencies
-        run: bun install
+        run: npm install --include=dev
 
-      # 9. Build Web & Capacitor
-      - name: Build Web & Sync Capacitor
+      # 9. Type-check, lint Firestore rules, build Web & sync Capacitor
+      - name: Validate, Build Web & Sync Capacitor
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || secrets.VITE_API_BASE_URL || '' }}
         run: |
-          bun run build
+          npm run lint
+          npm run build
           npx cap sync android
           node scripts/configure-android.mjs
 
