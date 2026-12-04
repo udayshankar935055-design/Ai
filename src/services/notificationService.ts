@@ -65,7 +65,6 @@ export function resolveAndroidChannelId(
   settings: Pick<ReminderSettings, 'soundEnabled' | 'vibrationEnabled' | 'alarmModeEnabled'>,
   priority?: 'high' | 'medium' | 'low'
 ): string {
-  if (settings.alarmModeEnabled) return ANDROID_CHANNEL_IDS.alarm;
   if (settings.soundEnabled && settings.vibrationEnabled) {
     return priority === 'high' ? ANDROID_CHANNEL_IDS.important : ANDROID_CHANNEL_IDS.alert;
   }
@@ -641,16 +640,6 @@ export function syncAllNativeTaskNotifications(
         await LocalNotifications.cancel({
           notifications: pendingTaskIds,
         });
-      }
-
-      // Alarm Mode is only active when Android confirms exact-alarm access.
-      // Never silently fall back to ordinary/inexact timetable reminders.
-      if (settings.alarmModeEnabled && Capacitor.getPlatform() === 'android') {
-        const exact = await LocalNotifications.checkExactNotificationSetting();
-        if (exact.exact_alarm !== 'granted') {
-          scheduledOk = false;
-          return;
-        }
       }
 
       const perm = await LocalNotifications.checkPermissions();
