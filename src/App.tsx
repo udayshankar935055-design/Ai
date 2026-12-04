@@ -11,15 +11,11 @@ import {
   Sun,
   Timer,
 } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DisciplineProvider } from './context/DisciplineContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { DisciplineTask } from './types/discipline';
-import {
-  getNotificationPermissionReport,
-} from './services/notificationService';
 import { unlockVoiceAudio } from './utils/speechUtils';
 import { AuthView } from './components/AuthView';
 import {
@@ -75,35 +71,16 @@ const AppWorkspace: React.FC = () => {
   const [brandImgError, setBrandImgError] = useState(false);
   const [notifSetupOpen, setNotifSetupOpen] = useState(false);
 
+  const NOTIFICATION_SETUP_SEEN_KEY = 'disciplinex_notification_setup_seen_v1';
+
   useEffect(() => {
     if (!authReady || (!user && !isGuest) || needsEmailVerification) return;
-
-    let cancelled = false;
-    let delayTimer: number | null = null;
-    const checkStartupSetup = async () => {
-      // Allow Android's native permission dialog to settle before checking its current state.
-      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-        await new Promise<void>((resolve) => {
-          delayTimer = window.setTimeout(resolve, 950);
-        });
-      }
-      if (cancelled) return;
-
-      const report = await getNotificationPermissionReport();
-      // Do not keep prompting for the other mode after either permission
-      // has been granted. The user can switch modes later in app settings.
-      const hasSelectedPermission =
-        report.granted || (report.platform === 'android' && report.exactAlarmStatus === 'granted');
-      if (!cancelled) {
-        setNotifSetupOpen(!hasSelectedPermission);
-      }
-    };
-
-    void checkStartupSetup();
-    return () => {
-      cancelled = true;
-      if (delayTimer !== null) window.clearTimeout(delayTimer);
-    };
+    try {
+      setNotifSetupOpen(localStorage.getItem(NOTIFICATION_SETUP_SEEN_KEY) !== '1');
+    } catch {
+      // If storage is unavailable, show setup for this app session.
+      setNotifSetupOpen(true);
+    }
   }, [authReady, isGuest, needsEmailVerification, user]);
 
   if (!authReady) {
@@ -354,7 +331,10 @@ const AppWorkspace: React.FC = () => {
       <ReminderPromptModal />
       <BackgroundNotificationSetupModal
         open={notifSetupOpen}
-        onClose={() => setNotifSetupOpen(false)}
+        onClose={() => {
+          try { localStorage.setItem(NOTIFICATION_SETUP_SEEN_KEY, '1'); } catch { /* Ignore storage errors. */ }
+          setNotifSetupOpen(false);
+        }}
       />
 
       <LiveVoiceModeModal
