@@ -524,25 +524,79 @@ async function runScheduleAwareTurn(params: {
 async function startServer() {
   const app = express();
 
-  // Allow Capacitor Android & local origins when connecting to a hosted backend
+  // Render terminates TLS in front of the Node process. Trust one proxy hop
+  // so rate limits use the originating client IP rather than Render's proxy IP.
+  app.set('trust proxy', 1);
+
+  const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const isAllowedOrigin = (origin: string): boolean =>
+    origin === 'http://localhost' ||
+    origin === 'https://localhost' ||
+    origin === 'capacitor://localhost' ||
+    origin === 'app://localhost' ||
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+    configuredOrigins.includes(origin);
+
+  // Native Capacitor requests may not send an Origin header. Browser clients
+  // must use a known local origin or one explicitly listed in ALLOWED_ORIGINS.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (
-      origin &&
-      (origin === 'http://localhost' ||
-        origin === 'https://localhost' ||
-        origin === 'capacitor://localhost' ||
-        origin === 'app://localhost' ||
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin))
-    ) {
+    if (origin && isAllowedOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
     if (req.method === 'OPTIONS') {
+      if (origin && !isAllowedOrigin(origin)) {
+        res.status(403).end();
+        return;
+      }
       res.status(204).end();
       return;
     }
+    next();
+  });
+
+  // Lightweight per-IP protection for public AI endpoints. This is an
+  // in-memory guardrail (per Render instance), not a replacement for auth.
+  const rateWindowMs = Math.max(10_000, Number(process.env.API_RATE_WINDOW_MS) || 60_000);
+  const rateLimitMax = Math.max(1, Number(process.env.API_RATE_LIMIT_MAX) || 30);
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health' || req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    let bucket = rateBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + rateWindowMs };
+      rateBuckets.set(key, bucket);
+    }
+    bucket.count += 1;
+    if (bucket.count > rateLimitMax) {
+      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
+      return;
+    }
+    // Periodically remove expired entries to keep memory bounded.
+    if (rateBuckets.size > 1000) {
+      for (const [ip, entry] of rateBuckets) {
+        if (entry.resetAt <= now) rateBuckets.delete(ip);
+      }
+    }
+    next();
+  });
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
     next();
   });
 
