@@ -222,24 +222,60 @@ export const BackgroundNotificationSetupModal: React.FC<
     }
   };
 
+  const activateAlarmMode = async () => {
+    const current = await getNotificationPermissionReport();
+    setReport(current);
+    if (current.exactAlarmStatus !== 'granted') {
+      setStatusNotice('Allow Android “Alarms & reminders” first to use Alarm Mode.');
+      return;
+    }
+    if (!current.granted) {
+      setStatusNotice('Exact Alarm is allowed. Android also needs App Notifications permission to display the alarm alert. Tap the button below to allow it; ordinary timetable reminders will remain off in Alarm Mode.');
+      return;
+    }
+    await updateUserProfile({
+      reminderSettings: {
+        ...DEFAULT_REMINDER_SETTINGS,
+        ...(profile?.reminderSettings || {}),
+        alarmModeEnabled: true,
+      },
+    });
+    await resyncNativeNotifications();
+    setStatusNotice('Alarm mode selected for all timetable tasks. Ordinary timetable reminders are off.');
+    onClose();
+  };
+
+  const handleEnableAlarmNotifications = async () => {
+    setBusyAction('alarm-notif');
+    setStatusNotice('');
+    try {
+      const next = await requestAppNotificationPermissions();
+      setReport(next);
+      if (next.granted && next.exactAlarmStatus === 'granted') {
+        await activateAlarmMode();
+      } else if (!next.granted) {
+        setStatusNotice('Notification permission was not granted. Android may hide alarm alerts until it is enabled in Phone Settings → Apps → DISCIPLINEX AI → Notifications.');
+      } else {
+        setStatusNotice('Exact Alarm permission is still required. Enable it above, then return here.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleOpenExactAlarm = async () => {
     setBusyAction('exact');
     setStatusNotice('');
     try {
       await openAndroidExactAlarmSettings();
-      await resyncNativeNotifications();
       const next = await getNotificationPermissionReport();
       setReport(next);
       if (next.exactAlarmStatus === 'granted') {
-        await updateUserProfile({
-          reminderSettings: {
-            ...DEFAULT_REMINDER_SETTINGS,
-            ...(profile?.reminderSettings || {}),
-            alarmModeEnabled: true,
-          },
-        });
-        setStatusNotice('Alarm mode selected. To switch back to Notification mode later, open Profile & Settings in DISCIPLINEX AI. If Android Notifications are turned off, Android may hide the alert.');
-        onClose();
+        if (next.granted) {
+          await activateAlarmMode();
+        } else {
+          setStatusNotice('Exact Alarm is allowed. Android also needs App Notifications permission to display the alarm alert. Tap “Allow Alarm Alert Display” below. Ordinary timetable reminders will stay off.');
+        }
       }
     } finally {
       setBusyAction(null);
@@ -433,6 +469,17 @@ export const BackgroundNotificationSetupModal: React.FC<
               >
                 <Bell className="w-3.5 h-3.5" />
                 Allow Notification Permission
+              </button>
+            )}
+            {selectedMode === 'alarm' && exactGranted && !notifGranted && (
+              <button
+                type="button"
+                disabled={busyAction === 'alarm-notif'}
+                onClick={() => void handleEnableAlarmNotifications()}
+                className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <AlarmClock className="w-3.5 h-3.5" />
+                Allow Alarm Alert Display
               </button>
             )}
           </div>
