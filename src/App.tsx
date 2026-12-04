@@ -74,14 +74,14 @@ const AppWorkspace: React.FC = () => {
   const NOTIFICATION_SETUP_SEEN_KEY = 'disciplinex_notification_setup_seen_v1';
 
   useEffect(() => {
-    if (!authReady || (!user && !isGuest) || needsEmailVerification) return;
+    if (!authReady) return;
     try {
       setNotifSetupOpen(localStorage.getItem(NOTIFICATION_SETUP_SEEN_KEY) !== '1');
     } catch {
       // If storage is unavailable, show setup for this app session.
       setNotifSetupOpen(true);
     }
-  }, [authReady, isGuest, needsEmailVerification, user]);
+  }, [authReady]);
 
   if (!authReady) {
     return (
@@ -95,7 +95,18 @@ const AppWorkspace: React.FC = () => {
   }
 
   if ((!user && !isGuest) || needsEmailVerification) {
-    return <AuthView />;
+    return (
+      <>
+        <AuthView />
+        <BackgroundNotificationSetupModal
+          open={notifSetupOpen}
+          onClose={() => {
+            try { localStorage.setItem(NOTIFICATION_SETUP_SEEN_KEY, '1'); } catch { /* Ignore storage errors. */ }
+            setNotifSetupOpen(false);
+          }}
+        />
+      </>
+    );
   }
 
   const handleOpenNewTask = () => {
