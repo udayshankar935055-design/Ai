@@ -119,6 +119,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
   const startSpeechRef = useRef<() => boolean>(() => false);
   const startRecorderRef = useRef<() => Promise<void>>(async () => {});
   const recorderSupportedRef = useRef(false);
+  const liveSpeechSupportedRef = useRef(false);
 
   const speechSynthSupported = isSpeechSynthesisSupported();
   void activeVoiceSessionId;
@@ -164,10 +165,19 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
         // Ignore storage errors
       }
       autoOpeningRef.current = isAutoTrigger;
-      void startRecorderRef.current();
-    } else {
-      autoOpeningRef.current = isAutoTrigger;
-      startSpeechRef.current();
+      // Prefer the device/browser speech recognizer when available: it sends
+      // recognized text to the backend in one AI request instead of uploading
+      // audio for a separate transcription request first.
+      if (liveSpeechSupportedRef.current) {
+        const started = startSpeechRef.current();
+        if (started) return;
+      }
+      if (recorderSupportedRef.current) {
+        void startRecorderRef.current();
+      } else {
+        autoOpeningRef.current = false;
+        setError('Voice recognition is unavailable on this device. Please type your message.');
+      }
     }
   }, []);
 
@@ -237,7 +247,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
-      const fetchTimeoutId = window.setTimeout(() => controller.abort(), 18000);
+      const fetchTimeoutId = window.setTimeout(() => controller.abort(), 35000);
 
       stopAssistantSpeech();
       setSpeaking(false);
@@ -270,7 +280,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
         const contentType = res.headers.get('content-type') || '';
         if (!contentType.includes('application/json')) {
           throw new Error(
-            'AI backend server is unreachable. Check your internet connection or VITE_API_BASE_URL.'
+            'The Voice AI backend returned an unexpected response. Please try again; if it repeats, check the backend deployment.'
           );
         }
 
@@ -381,7 +391,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           if (openRef.current && abortControllerRef.current === controller) {
-            setError('Request timed out — check your internet connection and speak again.');
+            setError('Voice AI is taking longer than expected to respond. Please try again in a moment.');
           }
           return;
         }
@@ -456,6 +466,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
   });
 
   recorderSupportedRef.current = recorder.supported;
+  liveSpeechSupportedRef.current = liveSpeech.supported;
   startSpeechRef.current = liveSpeech.startListening;
   startRecorderRef.current = recorder.startRecording;
   if (recorder.voiceActive) {
