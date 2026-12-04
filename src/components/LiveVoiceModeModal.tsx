@@ -458,6 +458,16 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
   const liveSpeech = useLiveSpeech({
     lang: settings.speechLang,
     onFinalTranscript: (transcript) => submitVoiceTurn({ text: transcript }),
+    onFallbackNeeded: (reason) => {
+      // If native speech recognition cannot start or its service is unavailable,
+      // fall back to the existing on-device microphone recorder + server transcription.
+      if (recorderSupportedRef.current) {
+        autoOpeningRef.current = false;
+        void startRecorderRef.current();
+      } else {
+        setError(`Voice recognition unavailable (${reason}). Please type your message.`);
+      }
+    },
     onError: (msg) => {
       const wasAuto = autoOpeningRef.current;
       autoOpeningRef.current = false;
