@@ -628,15 +628,11 @@ export function syncAllNativeTaskNotifications(
       await ensureAndroidReminderChannels();
       await registerNotificationActionTypes();
 
-      const perm = await LocalNotifications.checkPermissions();
-      if (perm.display !== 'granted') {
-        scheduledOk = false;
-        return;
-      }
-
       const defaultChannelId = resolveAndroidChannelId(settings);
 
-      // Clear previously pending scheduled task notifications (preserving active Focus Timer alarm)
+      // Always remove previously scheduled timetable reminders before checking
+      // delivery permissions. This prevents old ordinary reminders firing after
+      // the user switches the global setting to Alarm Mode.
       const pending = await LocalNotifications.getPending();
       const pendingTaskIds = pending.notifications
         .filter((n) => n.id !== FOCUS_COMPLETE_NOTIFICATION_ID)
@@ -655,6 +651,12 @@ export function syncAllNativeTaskNotifications(
           scheduledOk = false;
           return;
         }
+      }
+
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') {
+        scheduledOk = false;
+        return;
       }
 
       if (!settings.startReminderEnabled && !settings.endReminderEnabled) {
