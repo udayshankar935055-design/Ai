@@ -174,8 +174,7 @@ export const BackgroundNotificationSetupModal: React.FC<
       if (next.granted) {
         await resyncNativeNotifications();
         await refreshReport();
-        setStatusNotice('Notifications enabled. Timetable reminders are ready.');
-        onClose();
+        setStatusNotice('Notifications enabled. Timetable reminders are ready. Please review the remaining instructions, tick the checkbox, then tap Next.');
       } else {
         setStatusNotice(
           'Permission blocked. Tap "Open App Info" below and turn ON Notifications.'
@@ -461,8 +460,11 @@ export const BackgroundNotificationSetupModal: React.FC<
               type="button"
               disabled={!readAll || busyAction !== null}
               onClick={() => {
-                if (notifGranted) onClose();
-                else void handleEnableNotifications();
+                if (notifGranted) {
+                  onClose();
+                } else {
+                  void handleEnableNotifications();
+                }
               }}
               className="min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
