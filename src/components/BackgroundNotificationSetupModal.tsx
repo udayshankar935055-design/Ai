@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
+import { DEFAULT_REMINDER_SETTINGS, useAuth } from '../context/AuthContext';
 import { useDiscipline } from '../context/DisciplineContext';
 import {
   NOTIF_PERMISSION_ASKED_KEY,
@@ -37,6 +38,7 @@ export const BackgroundNotificationSetupModal: React.FC<
   BackgroundNotificationSetupModalProps
 > = ({ open, onClose }) => {
   const { resyncNativeNotifications } = useDiscipline();
+  const { profile, updateUserProfile } = useAuth();
   const [report, setReport] = useState<NotificationPermissionReport | null>(null);
   const [micStatus, setMicStatus] = useState<MicSetupStatus>('checking');
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -182,6 +184,13 @@ export const BackgroundNotificationSetupModal: React.FC<
       const next = await requestAppNotificationPermissions();
       setReport(next);
       if (next.granted) {
+        await updateUserProfile({
+          reminderSettings: {
+            ...DEFAULT_REMINDER_SETTINGS,
+            ...(profile?.reminderSettings || {}),
+            alarmModeEnabled: false,
+          },
+        });
         await resyncNativeNotifications();
         await refreshReport();
         setStatusNotice('Notification mode selected. To switch to Alarm mode later, open Profile & Settings in DISCIPLINEX AI.');
@@ -205,7 +214,14 @@ export const BackgroundNotificationSetupModal: React.FC<
       const next = await getNotificationPermissionReport();
       setReport(next);
       if (next.exactAlarmStatus === 'granted') {
-        setStatusNotice('Alarm mode selected. To switch back to Notification mode later, open Profile & Settings in DISCIPLINEX AI.');
+        await updateUserProfile({
+          reminderSettings: {
+            ...DEFAULT_REMINDER_SETTINGS,
+            ...(profile?.reminderSettings || {}),
+            alarmModeEnabled: true,
+          },
+        });
+        setStatusNotice('Alarm mode selected. To switch back to Notification mode later, open Profile & Settings in DISCIPLINEX AI. If Android Notifications are turned off, Android may hide the alert.');
         onClose();
       }
     } finally {

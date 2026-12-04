@@ -39,9 +39,10 @@ service cloud.firestore {
     function isValidReminderSettings(rs) {
       return rs is map
         && rs.keys().hasAll(['startReminderEnabled', 'endReminderEnabled', 'soundEnabled', 'vibrationEnabled', 'leadMinutes'])
-        && rs.keys().hasOnly(['startReminderEnabled', 'endReminderEnabled', 'soundEnabled', 'vibrationEnabled', 'leadMinutes', 'soundTone'])
+        && rs.keys().hasOnly(['startReminderEnabled', 'endReminderEnabled', 'alarmModeEnabled', 'soundEnabled', 'vibrationEnabled', 'leadMinutes', 'soundTone'])
         && rs.startReminderEnabled is bool
         && rs.endReminderEnabled is bool
+        && (!('alarmModeEnabled' in rs) || rs.alarmModeEnabled is bool)
         && rs.soundEnabled is bool
         && rs.vibrationEnabled is bool
         && rs.leadMinutes is int

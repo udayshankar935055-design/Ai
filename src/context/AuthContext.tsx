@@ -25,6 +25,7 @@ import { readStoredTheme, useTheme } from './ThemeContext';
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   startReminderEnabled: true,
   endReminderEnabled: true,
+  alarmModeEnabled: false,
   soundEnabled: true,
   vibrationEnabled: true,
   leadMinutes: 0,
@@ -406,6 +407,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             reminderSettings: {
               startReminderEnabled: Boolean(updates.reminderSettings.startReminderEnabled),
               endReminderEnabled: Boolean(updates.reminderSettings.endReminderEnabled),
+              alarmModeEnabled: Boolean(updates.reminderSettings.alarmModeEnabled),
               soundEnabled: Boolean(updates.reminderSettings.soundEnabled),
               vibrationEnabled: Boolean(updates.reminderSettings.vibrationEnabled),
               leadMinutes: Math.max(0, Math.min(60, Math.round(updates.reminderSettings.leadMinutes))),

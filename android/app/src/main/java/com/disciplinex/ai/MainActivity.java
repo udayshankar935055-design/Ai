@@ -4,7 +4,6 @@ import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
@@ -24,28 +23,12 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
 
-    private static final String PREFS_NAME = "disciplinex_permissions_prefs";
-    private static final String KEY_STARTUP_PROMPTED = "startup_permissions_prompted_v2";
-
     private PermissionRequest pendingAudioPermissionRequest;
     private ActivityResultLauncher<String> micPermissionLauncher;
-    private ActivityResultLauncher<String[]> startupPermissionsLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DeviceSettingsPlugin.class);
-
-        startupPermissionsLauncher = registerForActivityResult(
-            new ActivityResultContracts.RequestMultiplePermissions(),
-            results -> {
-                runOnUiThread(() -> {
-                    Bridge b = getBridge();
-                    if (b != null) {
-                        b.triggerWindowJSEvent("disciplinexPermissionsUpdated");
-                    }
-                });
-            }
-        );
 
         micPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(),
@@ -108,7 +91,6 @@ public class MainActivity extends BridgeActivity {
             });
         }
 
-        requestStartupPermissionsIfNeeded();
     }
 
     private void registerNotificationChannels() {
@@ -187,36 +169,25 @@ public class MainActivity extends BridgeActivity {
         silentChannel.setSound(null, null);
         channels.add(silentChannel);
 
+        Uri alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        AudioAttributes alarmAttrs = new AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .build();
+        NotificationChannel alarmChannel = new NotificationChannel(
+            "disciplinex_alarm_mode_v1",
+            "Alarm Mode",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        alarmChannel.setDescription("Exact-time timetable alarm alerts");
+        alarmChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        alarmChannel.enableVibration(true);
+        alarmChannel.enableLights(true);
+        if (alarmSound != null) alarmChannel.setSound(alarmSound, alarmAttrs);
+        channels.add(alarmChannel);
+
         manager.createNotificationChannels(channels);
     }
 
-    private void requestStartupPermissionsIfNeeded() {
-        List<String> needed = new ArrayList<>();
 
-        if (
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            needed.add(Manifest.permission.RECORD_AUDIO);
-        }
-
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            needed.add(Manifest.permission.POST_NOTIFICATIONS);
-        }
-
-        if (needed.isEmpty()) {
-            return;
-        }
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        if (prefs.getBoolean(KEY_STARTUP_PROMPTED, false)) {
-            return;
-        }
-        prefs.edit().putBoolean(KEY_STARTUP_PROMPTED, true).apply();
-        startupPermissionsLauncher.launch(needed.toArray(new String[0]));
-    }
 }

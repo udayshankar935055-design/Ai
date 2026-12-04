@@ -21,6 +21,8 @@ export type TaskCategory =
 export interface ReminderSettings {
   startReminderEnabled: boolean;
   endReminderEnabled: boolean;
+  /** One global mode for every active timetable task. */
+  alarmModeEnabled?: boolean;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
   leadMinutes: number;

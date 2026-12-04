@@ -22,6 +22,7 @@ export const TASK_COMPLETION_ACTION_TYPE_ID = 'TASK_COMPLETION_ACTIONS';
 // Android 8+ caches importance, sound & vibration permanently per channel ID; v3 channels use IMPORTANCE_HIGH (4) with explicit notification ringtone
 export const ANDROID_CHANNEL_IDS = {
   important: 'disciplinex_important_v3',
+  alarm: 'disciplinex_alarm_mode_v1',
   alert: 'disciplinex_reminders_alert_v3',
   soundOnly: 'disciplinex_reminders_sound_v3',
   vibrateOnly: 'disciplinex_reminders_vibrate_v3',
@@ -61,9 +62,10 @@ export interface ReceivedNotificationPayload {
 }
 
 export function resolveAndroidChannelId(
-  settings: Pick<ReminderSettings, 'soundEnabled' | 'vibrationEnabled'>,
+  settings: Pick<ReminderSettings, 'soundEnabled' | 'vibrationEnabled' | 'alarmModeEnabled'>,
   priority?: 'high' | 'medium' | 'low'
 ): string {
+  if (settings.alarmModeEnabled) return ANDROID_CHANNEL_IDS.alarm;
   if (settings.soundEnabled && settings.vibrationEnabled) {
     return priority === 'high' ? ANDROID_CHANNEL_IDS.important : ANDROID_CHANNEL_IDS.alert;
   }
@@ -211,6 +213,15 @@ export async function ensureAndroidReminderChannels(): Promise<void> {
   channelsInitPromise = (async () => {
     try {
       await Promise.all([
+        LocalNotifications.createChannel({
+          id: ANDROID_CHANNEL_IDS.alarm,
+          name: 'Alarm Mode',
+          description: 'Exact-time timetable alarm alerts with alarm sound and vibration',
+          importance: 4,
+          visibility: 1,
+          vibration: true,
+          lights: true,
+        }),
         LocalNotifications.createChannel({
           id: ANDROID_CHANNEL_IDS.important,
           name: 'Important',
@@ -636,6 +647,16 @@ export function syncAllNativeTaskNotifications(
         });
       }
 
+      // Alarm Mode is only active when Android confirms exact-alarm access.
+      // Never silently fall back to ordinary/inexact timetable reminders.
+      if (settings.alarmModeEnabled && Capacitor.getPlatform() === 'android') {
+        const exact = await LocalNotifications.checkExactNotificationSetting();
+        if (exact.exact_alarm !== 'granted') {
+          scheduledOk = false;
+          return;
+        }
+      }
+
       if (!settings.startReminderEnabled && !settings.endReminderEnabled) {
         scheduledOk = true;
         return;
@@ -650,7 +671,8 @@ export function syncAllNativeTaskNotifications(
       };
 
       for (const task of tasks) {
-        if (task.paused || !task.reminderEnabled) continue;
+        // Reminder delivery is controlled globally; legacy per-task flags no longer opt out.
+        if (task.paused) continue;
 
         const channelId = task.priority
           ? resolveAndroidChannelId(settings, task.priority)
