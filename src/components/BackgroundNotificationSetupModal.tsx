@@ -3,6 +3,7 @@ import {
   BatteryCharging,
   Bell,
   CheckCircle2,
+  ExternalLink,
   Mic,
   RefreshCw,
   ShieldAlert,
