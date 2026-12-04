@@ -90,9 +90,12 @@ const AppWorkspace: React.FC = () => {
       if (cancelled) return;
 
       const report = await getNotificationPermissionReport();
-      // Keep prompting on each app launch until the OS notification permission is actually granted.
+      // Keep the same first-launch setup guide available until both Android
+      // notifications and exact-alarm access have been granted.
+      const androidAlarmReady =
+        report.platform !== 'android' || report.exactAlarmStatus === 'granted';
       if (!cancelled) {
-        setNotifSetupOpen(!report.granted);
+        setNotifSetupOpen(!report.granted || !androidAlarmReady);
       }
     };
 
