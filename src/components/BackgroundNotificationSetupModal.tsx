@@ -361,7 +361,6 @@ export const BackgroundNotificationSetupModal: React.FC<
                 Allow Notification Permission
               </button>
             )}
-}
           </div>
 
           {/* 3. Battery Unrestricted */}
@@ -371,10 +370,10 @@ export const BackgroundNotificationSetupModal: React.FC<
                 <BatteryCharging className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                    4. Battery Optimization → Unrestricted
+                    3. Battery Optimization → Unrestricted
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Open <strong>Phone Settings → Apps → DISCIPLINEX AI → Battery → Unrestricted</strong> (or <em>No restrictions</em>) so battery saver does not stop alarms when the screen is off.
+                    Open <strong>Phone Settings → Apps → DISCIPLINEX AI → Battery → Unrestricted</strong> (or <em>No restrictions</em>) so battery saver does not stop reminders when the screen is off.
                   </p>
                 </div>
               </div>
