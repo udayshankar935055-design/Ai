@@ -285,6 +285,9 @@ export function useVoiceRecorder({
           startingRef.current = false;
           const shouldSkip = skipNextStopProcessingRef.current;
           const wasNoSpeech = noSpeechTriggeredRef.current;
+          // Snapshot VAD state before cleanup resets the UI. Never upload a silent
+          // segment just because MediaRecorder produced a non-empty container.
+          const hadSpeechSignal = speechDetectedRef.current || hadAnyPeakRef.current;
           skipNextStopProcessingRef.current = false;
           noSpeechTriggeredRef.current = false;
           cleanupTracksAndTimer();
@@ -293,6 +296,10 @@ export function useVoiceRecorder({
             if (wasNoSpeech) {
               onNoSpeechRef.current?.();
             }
+            return;
+          }
+          if (!hadSpeechSignal) {
+            onNoSpeechRef.current?.();
             return;
           }
 
