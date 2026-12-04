@@ -1,8 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlarmClock, Calendar, Clock, Flag, X } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { DEFAULT_REMINDER_SETTINGS, useAuth } from '../context/AuthContext';
-import { getNotificationPermissionReport } from '../services/notificationService';
+import { Calendar, Clock, Flag, X } from 'lucide-react';
 import { DisciplineTask, RepeatOption, TaskPriority } from '../types/discipline';
 import {
   DAY_NAMES_SHORT,
@@ -24,7 +21,6 @@ interface TaskFormModalProps {
 
 export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask, onClose }) => {
   const { tasks, addTask, updateTask } = useDiscipline();
-  const { profile, updateUserProfile } = useAuth();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -36,9 +32,6 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [specificDate, setSpecificDate] = useState(toDateKey(new Date()));
   const [color, setColor] = useState<string>('#6366F1');
-  const [alarmModeEnabled, setAlarmModeEnabled] = useState(false);
-  const [modeSaving, setModeSaving] = useState(false);
-  const [modeNotice, setModeNotice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -71,48 +64,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
     }
   }, [editingTask, open]);
 
-  useEffect(() => {
-    if (open) {
-      setAlarmModeEnabled(Boolean(profile?.reminderSettings?.alarmModeEnabled));
-    }
-  }, [open, profile?.reminderSettings?.alarmModeEnabled]);
 
-  const handleAlarmModeChange = async (enabled: boolean) => {
-    setModeNotice('');
-    if (enabled) {
-      const report = await getNotificationPermissionReport();
-      if (
-        !Capacitor.isNativePlatform() ||
-        Capacitor.getPlatform() !== 'android' ||
-        report.exactAlarmStatus !== 'granted'
-      ) {
-        setModeNotice(
-          'Alarm Mode needs Android “Alarms & reminders” access first. Open Profile & Settings → Exact Alarm Setting. This task window will not request permission.'
-        );
-        return;
-      }
-    }
-
-    setModeSaving(true);
-    try {
-      const nextSettings = {
-        ...DEFAULT_REMINDER_SETTINGS,
-        ...(profile?.reminderSettings || {}),
-        alarmModeEnabled: enabled,
-      };
-      await updateUserProfile({ reminderSettings: nextSettings });
-      setAlarmModeEnabled(enabled);
-      setModeNotice(
-        enabled
-          ? 'Global Alarm Mode is ON for all active timetable tasks.'
-          : 'Global Alarm Mode is OFF. Ordinary timetable reminders are active.'
-      );
-    } catch (err) {
-      setModeNotice(err instanceof Error ? err.message : 'Could not update Global Alarm Mode.');
-    } finally {
-      setModeSaving(false);
-    }
-  };
 
   if (!open) return null;
 
@@ -456,35 +408,6 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
                 );
               })}
             </div>
-          </div>
-
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
-            <label className="flex items-center justify-between gap-4 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <AlarmClock className="w-4 h-4 text-amber-500 shrink-0" />
-                <div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">
-                    Global Alarm Mode
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    ON: exact-time alarm alerts for all active timetable tasks. OFF: ordinary reminders.
-                  </p>
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={alarmModeEnabled}
-                disabled={modeSaving}
-                onChange={(e) => void handleAlarmModeChange(e.target.checked)}
-                className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
-              />
-            </label>
-            {modeNotice && (
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{modeNotice}</p>
-            )}
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              This is one setting for the whole timetable, not a separate alarm per task. YES / NO end check-ins remain available.
-            </p>
           </div>
 
           <div className="flex items-center gap-3 pt-2">
