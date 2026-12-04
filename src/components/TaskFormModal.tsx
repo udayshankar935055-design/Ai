@@ -38,7 +38,6 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
   useEffect(() => {
     if (!open) return;
     setError('');
-    setModeNotice('');
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description);
