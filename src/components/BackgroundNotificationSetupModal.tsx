@@ -346,7 +346,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                     2. Allow App Notifications (Android &amp; Reminders)
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Needed so timetable task reminders and Focus completion alerts appear in your phone notification bar.
+                    Allows normal timetable reminders and Focus completion alerts to appear in your phone's notification bar. When Alarm Mode is OFF, these are the regular reminders.
                   </p>
                 </div>
               </div>
@@ -388,7 +388,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                     3. Allow Alarms &amp; Reminders (Exact Alarm)
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Go to <strong>App Info → Alarms &amp; reminders → Allow</strong>. Without this on Android 12+, the phone may delay notifications by several minutes.
+                    Allows Android to trigger scheduled task alarms at their intended times when Global Alarm Mode is ON. If you do not allow it, exact alarm timing cannot be guaranteed and Alarm Mode will remain unavailable.
                   </p>
                 </div>
               </div>
@@ -513,7 +513,7 @@ export const BackgroundNotificationSetupModal: React.FC<
             </button>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center sm:text-left">
-            Shown once on first launch. You can reopen this anytime from Profile &amp; Settings → Phone Setup Guide.
+            This same setup guide appears on launch until Notifications and (on Android) Alarm permission are allowed. You can also reopen it from Profile &amp; Settings → Phone Setup Guide.
           </p>
         </div>
       </div>
