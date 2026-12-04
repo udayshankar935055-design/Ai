@@ -90,12 +90,12 @@ const AppWorkspace: React.FC = () => {
       if (cancelled) return;
 
       const report = await getNotificationPermissionReport();
-      // Keep the same first-launch setup guide available until both Android
-      // notifications and exact-alarm access have been granted.
-      const androidAlarmReady =
-        report.platform !== 'android' || report.exactAlarmStatus === 'granted';
+      // Do not keep prompting for the other mode after either permission
+      // has been granted. The user can switch modes later in app settings.
+      const hasSelectedPermission =
+        report.granted || (report.platform === 'android' && report.exactAlarmStatus === 'granted');
       if (!cancelled) {
-        setNotifSetupOpen(!report.granted || !androidAlarmReady);
+        setNotifSetupOpen(!hasSelectedPermission);
       }
     };
 
