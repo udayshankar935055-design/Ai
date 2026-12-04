@@ -46,7 +46,6 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
     if (!open) return;
     setError('');
     setModeNotice('');
-    setAlarmModeEnabled(Boolean(profile?.reminderSettings?.alarmModeEnabled));
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description);
@@ -70,7 +69,13 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
       setSpecificDate(toDateKey(new Date()));
       setColor('#6366F1');
     }
-  }, [editingTask, open, profile?.reminderSettings?.alarmModeEnabled]);
+  }, [editingTask, open]);
+
+  useEffect(() => {
+    if (open) {
+      setAlarmModeEnabled(Boolean(profile?.reminderSettings?.alarmModeEnabled));
+    }
+  }, [open, profile?.reminderSettings?.alarmModeEnabled]);
 
   const handleAlarmModeChange = async (enabled: boolean) => {
     setModeNotice('');
