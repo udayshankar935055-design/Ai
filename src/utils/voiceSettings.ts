@@ -26,7 +26,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceAssistantSettings = {
   personality: 'concise_buddy',
   speechRate: 1.15,
   speechLang: 'en-IN',
-  autoListenTrigger: 'on_open',
+  autoListenTrigger: 'manual',
   autoSpeakReplies: true,
   responseStyle: 'quick',
 };
@@ -63,19 +63,19 @@ export function loadVoiceSettings(): VoiceAssistantSettings {
         ? parsed.autoListenTrigger
         : DEFAULT_VOICE_SETTINGS.autoListenTrigger;
 
-    const migratedKey = 'disciplinex_voice_v2_migrated';
+    // v3 migration: existing installs start in manual mode to prevent phantom captures.
+    // Users may explicitly re-enable hands-free listening in Voice settings.
+    const migratedKey = 'disciplinex_voice_v3_manual_default';
     if (localStorage.getItem(migratedKey) !== '1') {
-      localStorage.setItem(migratedKey, '1');
-      if (autoListenTrigger === 'after_reply') {
-        autoListenTrigger = 'on_open';
-        try {
-          localStorage.setItem(
-            VOICE_SETTINGS_STORAGE_KEY,
-            JSON.stringify({ ...parsed, autoListenTrigger: 'on_open' })
-          );
-        } catch {
-          // Ignore storage write failures
-        }
+      autoListenTrigger = 'manual';
+      try {
+        localStorage.setItem(migratedKey, '1');
+        localStorage.setItem(
+          VOICE_SETTINGS_STORAGE_KEY,
+          JSON.stringify({ ...parsed, autoListenTrigger: 'manual' })
+        );
+      } catch {
+        // Ignore storage write failures; the in-memory default remains manual.
       }
     }
 
