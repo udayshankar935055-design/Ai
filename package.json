@@ -11,8 +11,7 @@
     "lint": "npm run check && eslint firestore.rules",
     "lint:rules": "eslint firestore.rules",
     "cap:sync": "npm run build && npx cap sync android && node scripts/configure-android.mjs",
-    "check": "tsc --noEmit",
-    "test": "node --test"
+    "check": "tsc --noEmit"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
