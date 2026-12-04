@@ -272,11 +272,11 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
                 onChange={(e) => handleRepeatChange(e.target.value as RepeatOption)}
                 className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 px-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
               >
-                <option value="daily">Every Day</option>
-                <option value="weekdays">Weekdays (Mon–Fri)</option>
-                <option value="weekends">Weekends (Sat–Sun)</option>
-                <option value="custom">Custom Days</option>
-                <option value="once">One-Time Date</option>
+                <option value="daily">Every day (repeats weekly)</option>
+                <option value="weekdays">Monday–Friday (repeats weekly)</option>
+                <option value="weekends">Saturday–Sunday (repeats weekly)</option>
+                <option value="custom">Choose days (repeats every week)</option>
+                <option value="once">One-time date only</option>
               </select>
             </div>
           </div>
@@ -345,6 +345,7 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
 
           {repeatOption === 'once' ? (
             <div>
+              <p className="mb-2 text-xs text-amber-600 dark:text-amber-300">This task will appear only on the selected date. To keep it in your timetable every week, choose one of the weekly repeat options instead.</p>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Specific Date
               </label>
@@ -361,9 +362,10 @@ export const TaskFormModal: React.FC<TaskFormModalProps> = ({ open, editingTask,
             </div>
           ) : (
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Selected Days
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Repeat every week on these days
               </label>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2">Select multiple days for the same time slot. Save another task for days that need a different time.</p>
               <div className="grid grid-cols-7 gap-1.5">
                 {DAY_NAMES_SHORT.map((dayLabel, idx) => {
                   const selected = daysOfWeek.includes(idx);
