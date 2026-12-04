@@ -165,15 +165,18 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
         // Ignore storage errors
       }
       autoOpeningRef.current = isAutoTrigger;
-      // Prefer the device/browser speech recognizer when available: it sends
-      // recognized text to the backend in one AI request instead of uploading
-      // audio for a separate transcription request first.
-      if (liveSpeechSupportedRef.current) {
-        const started = startSpeechRef.current();
-        if (started) return;
-      }
+      // Use MediaRecorder as the primary capture path. Android's Web Speech
+      // recognition service can play system start/stop tones; MediaRecorder
+      // keeps the microphone interaction silent. SpeechRecognition remains
+      // the fallback only on devices without MediaRecorder support.
       if (recorderSupportedRef.current) {
         void startRecorderRef.current();
+      } else if (liveSpeechSupportedRef.current) {
+        const started = startSpeechRef.current();
+        if (!started) {
+          autoOpeningRef.current = false;
+          setError('Voice recognition could not start. Please type your message.');
+        }
       } else {
         autoOpeningRef.current = false;
         setError('Voice recognition is unavailable on this device. Please type your message.');
@@ -383,9 +386,12 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
         thinkingRef.current = false;
         setThinking(false);
 
-        if (cur.autoSpeakReplies && speechSynthSupported) {
+        if (speechSynthSupported) {
+          // Always speak Voice AI replies; the voice-chat experience should not
+          // silently fall back to text because an old saved setting was muted.
           speakTextWithSettings(replyText, true);
         } else {
+          setError('Your Android WebView does not provide text-to-speech. Enable Google Speech Services or update Android System WebView.');
           triggerNextListenIfEnabled();
         }
       } catch (err) {
