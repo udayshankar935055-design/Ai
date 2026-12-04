@@ -42,7 +42,7 @@ import {
 import { TaskQuickActionMenu } from './TaskQuickActionMenu';
 import { VoiceAiTaskModal } from './VoiceAiTaskModal';
 
-type TimetableTab = 'today' | 'upcoming' | 'all' | 'paused';
+type TimetableTab = 'today' | 'upcoming' | 'future' | 'all' | 'paused';
 type PriorityFilter = 'all' | TaskPriority;
 
 interface TimetableViewProps {
@@ -131,6 +131,15 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
         .filter((t) => t.paused && matchesSearch(t))
         .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime)),
     [tasks, normalizedQuery, priorityFilter]
+  );
+
+  // Keep future one-time tasks visible even when their date is beyond the six-day preview.
+  const futureTasks = useMemo(
+    () =>
+      tasks
+        .filter((t) => !t.paused && t.repeatOption === 'once' && Boolean(t.specificDate) && t.specificDate >= todayKey && matchesSearch(t))
+        .sort((a, b) => a.specificDate.localeCompare(b.specificDate) || timeToMinutes(a.startTime) - timeToMinutes(b.startTime)),
+    [tasks, todayKey, normalizedQuery, priorityFilter]
   );
 
   const renderDaysSummary = (task: DisciplineTask) => {
@@ -421,6 +430,7 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
             [
               { id: 'today', label: `Today (${todayTasks.length})` },
               { id: 'upcoming', label: 'Upcoming 6 Days' },
+              { id: 'future', label: `Future Dates (${futureTasks.length})` },
               { id: 'all', label: `All Active (${activeTasks.length})` },
               { id: 'paused', label: `Paused (${pausedTasks.length})` },
             ] as Array<{ id: TimetableTab; label: string }>
@@ -524,6 +534,30 @@ export const TimetableView: React.FC<TimetableViewProps> = ({
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {tab === 'future' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-indigo-500/5 border border-indigo-500/20 p-4">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">One-time scheduled tasks</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Tasks set for a specific future date appear here, including dates next month.</p>
+          </div>
+          {futureTasks.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#0D1428] border border-slate-200 dark:border-slate-800 p-8 text-center">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No future one-time tasks</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Create a task and choose “One-Time Date” to schedule it for a particular date.</p>
+            </div>
+          ) : (
+            futureTasks.map((t) => (
+              <div key={t.id} className="space-y-2">
+                <h2 className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                  {new Date(`${t.specificDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                </h2>
+                {renderTaskRow(t, false, t.specificDate)}
+              </div>
+            ))
+          )}
         </div>
       )}
 
