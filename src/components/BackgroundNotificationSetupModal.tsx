@@ -244,7 +244,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                 First-Launch Permissions Setup
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Quick one-time setup for Voice AI microphone &amp; task reminder notifications. Shown only once after install.
+                View or change notification, alarm, battery and Voice AI permissions anytime.
               </p>
             </div>
           </div>
@@ -360,6 +360,11 @@ export const BackgroundNotificationSetupModal: React.FC<
                 {notifGranted ? 'Enabled' : 'Turn On'}
               </span>
             </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {notifGranted
+                ? 'Notifications are enabled. To change this later: Phone Settings → Apps → DISCIPLINEX AI → Notifications.'
+                : 'Tap Allow Notification Permission. If Android blocks the prompt, open App Info → Notifications and switch notifications ON.'}
+            </p>
             {!notifGranted && (
               <button
                 type="button"
