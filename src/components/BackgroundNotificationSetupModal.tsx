@@ -90,12 +90,29 @@ export const BackgroundNotificationSetupModal: React.FC<
       checkMicrophoneAvailability(),
     ]);
     setReport(next);
-    if (next.exactAlarmStatus === 'granted' && !next.granted) {
+    if (next.exactAlarmStatus === 'granted' && selectedMode === 'alarm') {
+      await updateUserProfile({
+        reminderSettings: {
+          ...DEFAULT_REMINDER_SETTINGS,
+          ...(profile?.reminderSettings || {}),
+          alarmModeEnabled: true,
+        },
+      });
+      await resyncNativeNotifications();
+      onClose();
+    } else if (next.exactAlarmStatus === 'granted' && !next.granted) {
       setSelectedMode('alarm');
     } else if (next.granted) {
       setSelectedMode('notification');
     }
-  }, [checkMicrophoneAvailability]);
+  }, [
+    checkMicrophoneAvailability,
+    onClose,
+    profile?.reminderSettings,
+    resyncNativeNotifications,
+    selectedMode,
+    updateUserProfile,
+  ]);
 
   useEffect(() => {
     if (!open) return;
