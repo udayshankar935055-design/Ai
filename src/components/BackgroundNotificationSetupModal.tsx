@@ -244,7 +244,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                 First-Launch Permissions Setup
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                View or change notification, alarm, battery and Voice AI permissions anytime.
+                Enable notifications to receive timetable reminders and important app alerts.
               </p>
             </div>
           </div>
