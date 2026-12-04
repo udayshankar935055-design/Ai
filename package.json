@@ -8,9 +8,11 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "start": "tsx server.ts",
-    "lint": "tsc --noEmit && eslint firestore.rules",
+    "lint": "npm run check && eslint firestore.rules",
     "lint:rules": "eslint firestore.rules",
-    "cap:sync": "npm run build && npx cap sync android && node scripts/configure-android.mjs"
+    "cap:sync": "npm run build && npx cap sync android && node scripts/configure-android.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --test"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
