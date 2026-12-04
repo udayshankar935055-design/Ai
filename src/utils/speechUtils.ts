@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { loadVoiceSettings } from './voiceSettings';
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
@@ -70,6 +72,7 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
 }
 
 export function isSpeechSynthesisSupported(): boolean {
+  if (Capacitor.isNativePlatform()) return true;
   return (
     typeof window !== 'undefined' &&
     'speechSynthesis' in window &&
@@ -177,6 +180,10 @@ export function stopAssistantSpeech(): void {
     window.clearTimeout(pendingStartTimer);
     pendingStartTimer = null;
   }
+  if (Capacitor.isNativePlatform()) {
+    void TextToSpeech.stop().catch(() => {});
+    return;
+  }
   if (!isSpeechSynthesisSupported()) return;
   try {
     window.speechSynthesis.cancel();
@@ -198,6 +205,44 @@ export function speakAssistantText(
   if (!isSpeechSynthesisSupported()) return false;
   const cleaned = stripSpeechMarkdown(text);
   if (!cleaned) return false;
+
+  // Android/iOS use the native operating-system TTS engine. This avoids relying
+  // on the WebView's often-missing window.speechSynthesis implementation.
+  if (Capacitor.isNativePlatform()) {
+    const savedNative = loadVoiceSettings();
+    const rateNative =
+      typeof options?.rate === 'number' && Number.isFinite(options.rate)
+        ? Math.min(1.6, Math.max(0.75, options.rate))
+        : savedNative.speechRate;
+    const langNative = detectSpeechLanguage(cleaned, options?.lang || savedNative.speechLang);
+    const sessionNative = ++activeSpeechSessionId;
+    clearWatchdogTimer();
+    if (pendingStartTimer !== null) {
+      window.clearTimeout(pendingStartTimer);
+      pendingStartTimer = null;
+    }
+    void (async () => {
+      try {
+        const chunksNative = splitSpeechChunks(cleaned);
+        for (const chunk of chunksNative) {
+          if (sessionNative !== activeSpeechSessionId) return;
+          options?.onStart?.();
+          await TextToSpeech.speak({
+            text: chunk,
+            lang: langNative,
+            rate: rateNative,
+            pitch: 1.0,
+            volume: 1.0,
+            queueStrategy: 0,
+          });
+        }
+        if (sessionNative === activeSpeechSessionId) options?.onEnd?.();
+      } catch {
+        if (sessionNative === activeSpeechSessionId) options?.onError?.();
+      }
+    })();
+    return true;
+  }
 
   const saved = loadVoiceSettings();
   const rate =
