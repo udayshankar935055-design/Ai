@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
-  Bell,
   CalendarClock,
   LayoutDashboard,
   Mic,
@@ -19,14 +18,12 @@ import { DisciplineProvider } from './context/DisciplineContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { DisciplineTask } from './types/discipline';
 import {
-  NOTIF_PERMISSION_ASKED_KEY,
   getNotificationPermissionReport,
 } from './services/notificationService';
 import { unlockVoiceAudio } from './utils/speechUtils';
 import { AuthView } from './components/AuthView';
 import {
   BackgroundNotificationSetupModal,
-  NOTIF_SETUP_DISMISSED_KEY,
 } from './components/BackgroundNotificationSetupModal';
 import { CoachView } from './components/CoachView';
 import { DashboardView } from './components/DashboardView';
@@ -80,43 +77,25 @@ const AppWorkspace: React.FC = () => {
 
   useEffect(() => {
     if (!authReady || (!user && !isGuest) || needsEmailVerification) return;
-    const dismissed =
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem(NOTIF_SETUP_DISMISSED_KEY) === '1';
-    if (dismissed) return;
-
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(NOTIF_SETUP_DISMISSED_KEY, '1');
-    }
 
     let cancelled = false;
     let delayTimer: number | null = null;
     const checkStartupSetup = async () => {
+      // Allow Android's native permission dialog to settle before checking its current state.
       if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-        // Let MainActivity's native first-launch OS dialog settle before evaluating remaining setup steps.
         await new Promise<void>((resolve) => {
           delayTimer = window.setTimeout(resolve, 950);
         });
-        if (cancelled) return;
-        const report = await getNotificationPermissionReport();
-        const ready =
-          report.granted &&
-          (report.exactAlarmStatus === 'granted' || report.exactAlarmStatus === 'unknown') &&
-          (report.batteryOptimization === 'unrestricted' ||
-            report.batteryOptimization === 'unknown');
-        if (!cancelled && !ready) {
-          setNotifSetupOpen(true);
-        }
-      } else if (!cancelled) {
-        const alreadyGrantedOrAsked =
-          (typeof Notification !== 'undefined' && Notification.permission === 'granted') ||
-          (typeof localStorage !== 'undefined' &&
-            localStorage.getItem(NOTIF_PERMISSION_ASKED_KEY) === '1');
-        if (!alreadyGrantedOrAsked) {
-          setNotifSetupOpen(true);
-        }
+      }
+      if (cancelled) return;
+
+      const report = await getNotificationPermissionReport();
+      // Keep prompting on each app launch until the OS notification permission is actually granted.
+      if (!cancelled) {
+        setNotifSetupOpen(!report.granted);
       }
     };
+
     void checkStartupSetup();
     return () => {
       cancelled = true;
@@ -187,15 +166,6 @@ const AppWorkspace: React.FC = () => {
             New Task
           </button>
 
-          <button
-            type="button"
-            onClick={() => setNotifSetupOpen(true)}
-            className="w-full min-h-[44px] rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-indigo-500/15 transition-colors cursor-pointer"
-          >
-            <Bell className="w-4 h-4" />
-            Notification Setup
-          </button>
-
           <nav className="space-y-1" aria-label="Primary Navigation">
             {DESKTOP_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -264,15 +234,6 @@ const AppWorkspace: React.FC = () => {
           >
             <Plus className="w-3.5 h-3.5" />
             Add Task
-          </button>
-          <button
-            type="button"
-            onClick={() => setNotifSetupOpen(true)}
-            aria-label="Notification Setup"
-            title="Notification Setup"
-            className="min-h-[38px] min-w-[38px] rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <Bell className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -388,15 +349,9 @@ const AppWorkspace: React.FC = () => {
         onClose={() => setTaskModalOpen(false)}
       />
       <ReminderPromptModal />
-      <button type="button" onClick={() => setNotifSetupOpen(true)} className="fixed right-4 bottom-24 lg:bottom-6 z-40 min-h-[44px] px-4 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer" aria-label="Open notification setup and instructions"><Bell className="w-4 h-4" />Notification Setup</button>
       <BackgroundNotificationSetupModal
         open={notifSetupOpen}
-        onClose={() => {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(NOTIF_SETUP_DISMISSED_KEY, '1');
-          }
-          setNotifSetupOpen(false);
-        }}
+        onClose={() => setNotifSetupOpen(false)}
       />
 
       <LiveVoiceModeModal
