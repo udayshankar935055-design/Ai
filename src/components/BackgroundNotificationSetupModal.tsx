@@ -90,7 +90,7 @@ export const BackgroundNotificationSetupModal: React.FC<
       checkMicrophoneAvailability(),
     ]);
     setReport(next);
-    if (next.exactAlarmStatus === 'granted' && selectedMode === 'alarm') {
+    if (next.exactAlarmStatus === 'granted' && selectedMode === 'alarm' && next.granted) {
       await updateUserProfile({
         reminderSettings: {
           ...DEFAULT_REMINDER_SETTINGS,
@@ -102,6 +102,7 @@ export const BackgroundNotificationSetupModal: React.FC<
       onClose();
     } else if (next.exactAlarmStatus === 'granted' && !next.granted) {
       setSelectedMode('alarm');
+      setStatusNotice('Exact Alarm access is enabled. Please also allow DISCIPLINEX AI notifications so Android can display the alarm alerts.');
     } else if (next.granted) {
       setSelectedMode('notification');
     }
