@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlarmClock,
   AudioLines,
   Bell,
   CheckCircle2,
@@ -25,7 +24,6 @@ import { useTheme } from '../context/ThemeContext';
 import {
   NotificationPermissionReport,
   getNotificationPermissionReport,
-  openAndroidExactAlarmSettings,
   previewSoundTone,
   requestAppNotificationPermissions,
 } from '../services/notificationService';
@@ -213,20 +211,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
     }
   };
 
-  const handleToggleAlarmMode = async (enabled: boolean) => {
-    setErrorMsg('');
-    if (enabled) {
-      const latest = await getNotificationPermissionReport();
-      setPermReport(latest);
-      if (latest.platform !== 'android' || latest.exactAlarmStatus !== 'granted') {
-        setErrorMsg(
-          'To turn on Alarm Mode, first allow Android “Alarms & reminders” using the Exact Alarm Setting button above. No permission popup will be opened by this switch.'
-        );
-        return;
-      }
-    }
-    await handleSaveReminders({ ...reminders, alarmModeEnabled: enabled });
-  };
+
 
   const handleRequestPermissions = async () => {
     const report = await requestAppNotificationPermissions();
@@ -483,21 +468,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
             </button>
             {permReport?.platform === 'android' && (
               <>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await openAndroidExactAlarmSettings();
-                    await resyncNativeNotifications();
-                    const updated = await getNotificationPermissionReport();
-                    setPermReport(updated);
-                  }}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-semibold cursor-pointer"
-                >
-                  Exact Alarm Setting ({permReport.exactAlarmStatus || 'check'})
-                </button>
+
                 {typeof permReport.pendingCount === 'number' && (
                   <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 px-2">
-                    {permReport.pendingCount} scheduled alarms
+                    {permReport.pendingCount} scheduled reminders
                   </span>
                 )}
               </>
@@ -515,25 +489,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex items-center justify-between rounded-xl bg-amber-500/5 border border-amber-500/20 p-4 cursor-pointer">
-            <div className="flex items-center gap-2.5">
-              <AlarmClock className="w-4 h-4 text-amber-500 shrink-0" />
-              <div>
-                <p className="text-sm font-medium text-slate-900 dark:text-white">Global Alarm Mode</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  ON uses exact-time alarm alerts for all active tasks. OFF uses ordinary reminders. YES / NO check-ins stay enabled.
-                </p>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              disabled={savingReminders}
-              checked={Boolean(reminders.alarmModeEnabled)}
-              onChange={(e) => void handleToggleAlarmMode(e.target.checked)}
-              className="w-5 h-5 accent-amber-500 cursor-pointer"
-            />
-          </label>
-
           <label className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-4 cursor-pointer">
             <div>
               <p className="text-sm font-medium text-slate-900 dark:text-white">Start Reminders</p>
