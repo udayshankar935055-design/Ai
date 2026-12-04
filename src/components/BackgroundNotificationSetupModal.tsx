@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  AlarmClock,
   BatteryCharging,
   Bell,
   CheckCircle2,
-  ExternalLink,
   Mic,
   RefreshCw,
   ShieldAlert,
@@ -12,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
-import { DEFAULT_REMINDER_SETTINGS, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { useDiscipline } from '../context/DisciplineContext';
 import {
   NOTIF_PERMISSION_ASKED_KEY,
@@ -20,7 +18,6 @@ import {
   getNotificationPermissionReport,
   openAndroidAppInfoSettings,
   openAndroidBatterySettings,
-  openAndroidExactAlarmSettings,
   requestAppNotificationPermissions,
 } from '../services/notificationService';
 
@@ -38,12 +35,11 @@ export const BackgroundNotificationSetupModal: React.FC<
   BackgroundNotificationSetupModalProps
 > = ({ open, onClose }) => {
   const { resyncNativeNotifications } = useDiscipline();
-  const { profile, updateUserProfile } = useAuth();
+  const { profile } = useAuth();
   const [report, setReport] = useState<NotificationPermissionReport | null>(null);
   const [micStatus, setMicStatus] = useState<MicSetupStatus>('checking');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState('');
-  const [selectedMode, setSelectedMode] = useState<'notification' | 'alarm'>('notification');
   const [readAll, setReadAll] = useState(false);
 
   const isAndroidNative =
@@ -85,35 +81,9 @@ export const BackgroundNotificationSetupModal: React.FC<
   }, []);
 
   const refreshReport = useCallback(async () => {
-    const [next] = await Promise.all([
-      getNotificationPermissionReport(),
-      checkMicrophoneAvailability(),
-    ]);
+    const [next] = await Promise.all([getNotificationPermissionReport(), checkMicrophoneAvailability()]);
     setReport(next);
-    if (next.exactAlarmStatus === 'granted' && selectedMode === 'alarm' && next.granted) {
-      await updateUserProfile({
-        reminderSettings: {
-          ...DEFAULT_REMINDER_SETTINGS,
-          ...(profile?.reminderSettings || {}),
-          alarmModeEnabled: true,
-        },
-      });
-      await resyncNativeNotifications();
-      onClose();
-    } else if (next.exactAlarmStatus === 'granted' && !next.granted) {
-      setSelectedMode('alarm');
-      setStatusNotice('Exact Alarm access is enabled. Please also allow DISCIPLINEX AI notifications so Android can display the alarm alerts.');
-    } else if (next.granted) {
-      setSelectedMode('notification');
-    }
-  }, [
-    checkMicrophoneAvailability,
-    onClose,
-    profile?.reminderSettings,
-    resyncNativeNotifications,
-    selectedMode,
-    updateUserProfile,
-  ]);
+  }, [checkMicrophoneAvailability]);
 
   useEffect(() => {
     if (!open) return;
@@ -139,10 +109,9 @@ export const BackgroundNotificationSetupModal: React.FC<
   if (!open) return null;
 
   const notifGranted = Boolean(report?.granted);
-  const exactGranted = report?.exactAlarmStatus === 'granted';
   const batteryUnrestricted = report?.batteryOptimization === 'unrestricted';
   const allAndroidReady =
-    isAndroidNative && notifGranted && exactGranted && batteryUnrestricted;
+    isAndroidNative && notifGranted && batteryUnrestricted;
 
   const handleEnableMicrophone = async () => {
     try {
@@ -202,81 +171,14 @@ export const BackgroundNotificationSetupModal: React.FC<
       const next = await requestAppNotificationPermissions();
       setReport(next);
       if (next.granted) {
-        await updateUserProfile({
-          reminderSettings: {
-            ...DEFAULT_REMINDER_SETTINGS,
-            ...(profile?.reminderSettings || {}),
-            alarmModeEnabled: false,
-          },
-        });
         await resyncNativeNotifications();
         await refreshReport();
-        setStatusNotice('Notification mode selected. To switch to Alarm mode later, open Profile & Settings in DISCIPLINEX AI.');
+        setStatusNotice('Notifications enabled. Timetable reminders are ready.');
         onClose();
       } else {
         setStatusNotice(
           'Permission blocked. Tap "Open App Info" below and turn ON Notifications.'
         );
-      }
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const activateAlarmMode = async () => {
-    const current = await getNotificationPermissionReport();
-    setReport(current);
-    if (current.exactAlarmStatus !== 'granted') {
-      setStatusNotice('Allow Android “Alarms & reminders” first to use Alarm Mode.');
-      return;
-    }
-    if (!current.granted) {
-      setStatusNotice('Exact Alarm is allowed. Android also needs App Notifications permission to display the alarm alert. Tap the button below to allow it; ordinary timetable reminders will remain off in Alarm Mode.');
-      return;
-    }
-    await updateUserProfile({
-      reminderSettings: {
-        ...DEFAULT_REMINDER_SETTINGS,
-        ...(profile?.reminderSettings || {}),
-        alarmModeEnabled: true,
-      },
-    });
-    await resyncNativeNotifications();
-    setStatusNotice('Alarm mode selected for all timetable tasks. Ordinary timetable reminders are off.');
-    onClose();
-  };
-
-  const handleEnableAlarmNotifications = async () => {
-    setBusyAction('alarm-notif');
-    setStatusNotice('');
-    try {
-      const next = await requestAppNotificationPermissions();
-      setReport(next);
-      if (next.granted && next.exactAlarmStatus === 'granted') {
-        await activateAlarmMode();
-      } else if (!next.granted) {
-        setStatusNotice('Notification permission was not granted. Android may hide alarm alerts until it is enabled in Phone Settings → Apps → DISCIPLINEX AI → Notifications.');
-      } else {
-        setStatusNotice('Exact Alarm permission is still required. Enable it above, then return here.');
-      }
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleOpenExactAlarm = async () => {
-    setBusyAction('exact');
-    setStatusNotice('');
-    try {
-      await openAndroidExactAlarmSettings();
-      const next = await getNotificationPermissionReport();
-      setReport(next);
-      if (next.exactAlarmStatus === 'granted') {
-        if (next.granted) {
-          await activateAlarmMode();
-        } else {
-          setStatusNotice('Exact Alarm is allowed. Android also needs App Notifications permission to display the alarm alert. Tap “Allow Alarm Alert Display” below. Ordinary timetable reminders will stay off.');
-        }
       }
     } finally {
       setBusyAction(null);
@@ -346,8 +248,8 @@ export const BackgroundNotificationSetupModal: React.FC<
           <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 px-4 py-3 text-xs text-indigo-700 dark:text-indigo-200 leading-relaxed flex items-start gap-2.5">
             <Smartphone className="w-4 h-4 shrink-0 mt-0.5 text-indigo-500" />
             <span>
-              Allow the permissions you want below. Closed-app and lock-screen alarms activate automatically in the{' '}
-              <strong>Android app</strong>.
+              Allow the permissions you want below. Background reminders work best when the{' '}
+              <strong>Android app</strong> is allowed to run in the background.
             </span>
           </div>
         )}
@@ -355,7 +257,7 @@ export const BackgroundNotificationSetupModal: React.FC<
         {allAndroidReady && micStatus !== 'prompt' && (
           <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            All permissions and Android background reminder settings are ready!
+            Notifications and Android background reminder settings are ready!
           </div>
         )}
 
@@ -364,19 +266,6 @@ export const BackgroundNotificationSetupModal: React.FC<
             {statusNotice}
           </div>
         )}
-
-        <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
-          <p className="text-sm font-semibold text-slate-900 dark:text-white">Choose one timetable alert mode</p>
-          <label className="flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 p-3 cursor-pointer">
-            <input type="radio" name="first-launch-alert-mode" checked={selectedMode === 'notification'} onChange={() => setSelectedMode('notification')} className="mt-1 accent-indigo-600" />
-            <span className="text-xs leading-relaxed text-slate-700 dark:text-slate-300"><strong>Notification Mode</strong> — use ordinary timetable notifications. Alarm permission will not be requested as part of this setup.</span>
-          </label>
-          <label className="flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 p-3 cursor-pointer">
-            <input type="radio" name="first-launch-alert-mode" checked={selectedMode === 'alarm'} onChange={() => setSelectedMode('alarm')} className="mt-1 accent-amber-500" />
-            <span className="text-xs leading-relaxed text-slate-700 dark:text-slate-300"><strong>Alarm Mode</strong> — use scheduled timetable alarms instead of ordinary timetable reminders. Exact Alarm access is required; Android Notifications permission may also be needed to display the alert.</span>
-          </label>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">To change your choice later, go to DISCIPLINEX AI → Profile &amp; Settings. The app will not keep asking for the other mode's permission after you complete this setup.</p>
-        </div>
 
         {/* Checklist Items */}
         <div className="space-y-3">
@@ -442,7 +331,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                     2. Allow App Notifications (Android &amp; Reminders)
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Notification mode uses normal timetable reminders and Focus completion alerts in your phone's notification bar. If you choose this mode, the app will not ask for Exact Alarm permission later. To switch to Alarm mode, change it yourself in Profile &amp; Settings.
+                    Allow notifications so timetable reminders and Focus completion alerts can appear in your phone's notification bar.
                   </p>
                 </div>
               </div>
@@ -461,7 +350,7 @@ export const BackgroundNotificationSetupModal: React.FC<
                 ? 'Notifications are enabled. To change this later: Phone Settings → Apps → DISCIPLINEX AI → Notifications.'
                 : 'Tap Allow Notification Permission. If Android blocks the prompt, open App Info → Notifications and switch notifications ON.'}
             </p>
-            {selectedMode === 'notification' && !notifGranted && (
+            {!notifGranted && (
               <button
                 type="button"
                 disabled={busyAction === 'notif'}
@@ -472,59 +361,10 @@ export const BackgroundNotificationSetupModal: React.FC<
                 Allow Notification Permission
               </button>
             )}
-            {selectedMode === 'alarm' && exactGranted && !notifGranted && (
-              <button
-                type="button"
-                disabled={busyAction === 'alarm-notif'}
-                onClick={() => void handleEnableAlarmNotifications()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                <AlarmClock className="w-3.5 h-3.5" />
-                Allow Alarm Alert Display
-              </button>
-            )}
+}
           </div>
 
-          {/* 3. Exact Alarm Setting */}
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <AlarmClock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                    3. Allow Alarms &amp; Reminders (Exact Alarm)
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Alarm mode uses Android Exact Alarm access to schedule timetable alarms. Choose this mode if you want alarms instead of ordinary timetable reminders. Android may also require Notifications permission to display the alarm alert. If you choose Alarm mode, the app will not ask you to switch to Notification mode later; change modes yourself in Profile &amp; Settings.
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
-                  isAndroidNative
-                    ? exactGranted
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {isAndroidNative ? (exactGranted ? 'Allowed' : 'Turn On') : 'Android 12+'}
-              </span>
-            </div>
-            {isAndroidNative && selectedMode === 'alarm' && !exactGranted && (
-              <button
-                type="button"
-                disabled={busyAction === 'exact'}
-                onClick={() => void handleOpenExactAlarm()}
-                className="min-h-[38px] px-3.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-600 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Open Exact Alarm Setting
-              </button>
-            )}
-          </div>
-
-          {/* 4. Battery Unrestricted */}
+          {/* 3. Battery Unrestricted */}
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
@@ -602,7 +442,7 @@ export const BackgroundNotificationSetupModal: React.FC<
         {/* Read-before-next confirmation */}
         <label className="flex items-start gap-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 cursor-pointer">
           <input type="checkbox" checked={readAll} onChange={(e) => setReadAll(e.target.checked)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
-          <span className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">I have read all the instructions above and understand that I can change the alert mode later in Profile &amp; Settings.</span>
+          <span className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">I have read all the instructions above and understand the setup instructions.</span>
         </label>
 
         {/* Footer Buttons */}
@@ -619,10 +459,10 @@ export const BackgroundNotificationSetupModal: React.FC<
 
             <button
               type="button"
-              disabled={!readAll || (selectedMode === 'notification' && notifGranted) || (selectedMode === 'alarm' && exactGranted)}
+              disabled={!readAll || busyAction !== null}
               onClick={() => {
-                if (selectedMode === 'notification') void handleEnableNotifications();
-                else void handleOpenExactAlarm();
+                if (notifGranted) onClose();
+                else void handleEnableNotifications();
               }}
               className="min-h-[42px] px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -630,7 +470,7 @@ export const BackgroundNotificationSetupModal: React.FC<
             </button>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center sm:text-left">
-            After you complete one alert-mode setup, this guide will not ask for the other mode's permission. To change modes later, use Profile &amp; Settings. You can reopen this guide from Profile &amp; Settings → Phone Setup Guide.
+            This setup guide appears only the first time you open the app. You can manage permissions later in Phone Settings.
           </p>
         </div>
       </div>
