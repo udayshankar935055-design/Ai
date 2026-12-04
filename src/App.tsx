@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   CalendarClock,
   LayoutDashboard,
   Mic,
@@ -186,6 +187,15 @@ const AppWorkspace: React.FC = () => {
             New Task
           </button>
 
+          <button
+            type="button"
+            onClick={() => setNotifSetupOpen(true)}
+            className="w-full min-h-[44px] rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-indigo-500/15 transition-colors cursor-pointer"
+          >
+            <Bell className="w-4 h-4" />
+            Notification Setup
+          </button>
+
           <nav className="space-y-1" aria-label="Primary Navigation">
             {DESKTOP_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -254,6 +264,15 @@ const AppWorkspace: React.FC = () => {
           >
             <Plus className="w-3.5 h-3.5" />
             Add Task
+          </button>
+          <button
+            type="button"
+            onClick={() => setNotifSetupOpen(true)}
+            aria-label="Notification Setup"
+            title="Notification Setup"
+            className="min-h-[38px] min-w-[38px] rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Bell className="w-4 h-4" />
           </button>
           <button
             type="button"
