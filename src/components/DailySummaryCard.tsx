@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, Sparkles, Sun, Sunrise, Sunset, Target } from 'lucide-react';
-import { apiUrl, isNativeBackendUnconfigured } from '../lib/api';
+import { apiUrl, getApiAuthHeaders, isNativeBackendUnconfigured } from '../lib/api';
 import { CompletionRecord, DisciplineTask } from '../types/discipline';
 import { getTaskPriority, timeToMinutes } from '../utils/disciplineEngine';
 
@@ -150,7 +150,7 @@ export const DailySummaryCard: React.FC<DailySummaryCardProps> = ({
       try {
         const res = await fetch(apiUrl('/api/ai/daily-summary'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await getApiAuthHeaders(),
           body: JSON.stringify({
             displayName,
             todayDate: todayKey,

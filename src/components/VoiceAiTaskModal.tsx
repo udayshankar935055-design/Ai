@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useLiveSpeech } from '../hooks/useLiveSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
-import { apiUrl, isNativeBackendUnconfigured } from '../lib/api';
+import { apiUrl, getApiAuthHeaders, isNativeBackendUnconfigured } from '../lib/api';
 import { TaskInput, useDiscipline } from '../context/DisciplineContext';
 import { DisciplineTask, RepeatOption, TaskPriority } from '../types/discipline';
 import {
@@ -122,7 +122,7 @@ export const VoiceAiTaskModal: React.FC<VoiceAiTaskModalProps> = ({
     try {
       const res = await fetch(apiUrl('/api/ai/parse-schedule'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiAuthHeaders(),
         signal: controller.signal,
         body: JSON.stringify({
           ...payload,

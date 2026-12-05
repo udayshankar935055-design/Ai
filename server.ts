@@ -3,6 +3,10 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, GenerateContentResponse, ThinkingLevel, Type } from '@google/genai';
+import { createHash, randomBytes } from 'node:crypto';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { DecodedIdToken, getAuth } from 'firebase-admin/auth';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -548,7 +552,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
     }
     if (req.method === 'OPTIONS') {
       if (origin && !isAllowedOrigin(origin)) {
@@ -602,6 +606,120 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'DISCIPLINEX AI' });
+  });
+
+  // Developer-key management is restricted to the single configured owner UID.
+  app.get('/api/keys', async (req, res) => {
+    const decoded = await verifyBearerUser(req.headers.authorization);
+    if (!decoded) return res.status(401).json({ error: 'Please sign in with a verified account.' });
+    const isAdmin = isVerifiedAdmin(decoded);
+    if (!isAdmin) return res.json({ isAdmin: false, keys: [] });
+    if (!adminDb) return res.status(503).json({ error: 'Secure key storage is not configured on the server.' });
+    try {
+      const snapshot = await adminDb.collection('developerApiKeys').orderBy('createdAt', 'desc').limit(50).get();
+      return res.json({
+        isAdmin: true,
+        keys: snapshot.docs.map((doc) => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            name: String(data.name || 'Developer key'),
+            prefix: String(data.prefix || ''),
+            createdAt: data.createdAt?.toDate?.()?.toISOString?.() || null,
+            revoked: Boolean(data.revokedAt),
+          };
+        }),
+      });
+    } catch {
+      return res.status(503).json({ error: 'Unable to load API keys. Check the server database configuration.' });
+    }
+  });
+
+  app.post('/api/keys', express.json({ limit: '20kb' }), async (req, res) => {
+    const decoded = await verifyBearerUser(req.headers.authorization);
+    if (!decoded || !isVerifiedAdmin(decoded)) {
+      return res.status(403).json({ error: 'Only the verified owner account can create API keys.' });
+    }
+    if (!adminDb) return res.status(503).json({ error: 'Secure key storage is not configured on the server.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 60) : '';
+    if (!name) return res.status(400).json({ error: 'Enter a name for this API key.' });
+    try {
+      const secret = `dx_live_${randomBytes(32).toString('base64url')}`;
+      const keyHash = hashApiKey(secret);
+      await adminDb.collection('developerApiKeys').doc(keyHash).create({
+        name,
+        prefix: secret.slice(0, 15),
+        scopes: ['ai:use'],
+        createdBy: decoded.uid,
+        createdAt: FieldValue.serverTimestamp(),
+        revokedAt: null,
+      });
+      return res.status(201).json({
+        key: secret,
+        message: 'Copy this key now. It will not be shown again.',
+      });
+    } catch {
+      return res.status(503).json({ error: 'Could not securely save this API key.' });
+    }
+  });
+
+  app.delete('/api/keys/:id', async (req, res) => {
+    const decoded = await verifyBearerUser(req.headers.authorization);
+    if (!decoded || !isVerifiedAdmin(decoded)) {
+      return res.status(403).json({ error: 'Only the verified owner account can revoke API keys.' });
+    }
+    if (!adminDb) return res.status(503).json({ error: 'Secure key storage is not configured on the server.' });
+    if (!/^[a-f0-9]{64}$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid key identifier.' });
+    try {
+      await adminDb.collection('developerApiKeys').doc(req.params.id).set({
+        revokedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      return res.json({ success: true });
+    } catch {
+      return res.status(503).json({ error: 'Could not revoke this API key.' });
+    }
+  });
+
+  // Every server-side AI route requires either a verified Firebase session or a
+  // valid developer key. Guest/offline-only features do not call these routes.
+  const developerKeyRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const developerKeyRateMax = Math.max(1, Number(process.env.DEVELOPER_KEY_RATE_LIMIT_MAX) || 30);
+  const developerKeyRateWindowMs = Math.max(10_000, Number(process.env.DEVELOPER_KEY_RATE_WINDOW_MS) || 60_000);
+
+  app.use('/api', async (req, res, next) => {
+    const protectedRoute = req.path.startsWith('/ai/') || req.path.startsWith('/coach');
+    if (!protectedRoute || req.method === 'OPTIONS') return next();
+
+    const decoded = await verifyBearerUser(req.headers.authorization);
+    if (decoded) {
+      (req as express.Request & { authUser?: DecodedIdToken }).authUser = decoded;
+      return next();
+    }
+
+    const suppliedKey = req.header('x-api-key');
+    if (suppliedKey && adminDb) {
+      try {
+        const keyDoc = await adminDb.collection('developerApiKeys').doc(hashApiKey(suppliedKey)).get();
+        const data = keyDoc.data();
+        if (keyDoc.exists && data && !data.revokedAt && Array.isArray(data.scopes) && data.scopes.includes('ai:use')) {
+          const now = Date.now();
+          const bucket = developerKeyRateBuckets.get(keyHash(suppliedKey));
+          if (!bucket || bucket.resetAt <= now) {
+            developerKeyRateBuckets.set(keyHash(suppliedKey), { count: 1, resetAt: now + developerKeyRateWindowMs });
+          } else if (bucket.count >= developerKeyRateMax) {
+            res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+            return res.status(429).json({ error: 'Developer API key rate limit reached. Please retry later.' });
+          } else {
+            bucket.count += 1;
+          }
+          void keyDoc.ref.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
+          return next();
+        }
+      } catch {
+        return res.status(503).json({ error: 'API key verification is temporarily unavailable.' });
+      }
+    }
+    return res.status(401).json({ error: 'Sign in with a verified account or provide a valid developer API key.' });
   });
 
   const normalizeTranscript = (text: string): string => {

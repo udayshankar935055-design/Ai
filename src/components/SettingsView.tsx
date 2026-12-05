@@ -28,6 +28,7 @@ import {
   requestAppNotificationPermissions,
 } from '../services/notificationService';
 import { ReminderSettings, SoundTone } from '../types/discipline';
+import { apiUrl, getApiAuthHeaders } from '../lib/api';
 import { downloadTasksCsvExport } from '../utils/csvScheduleImport';
 import {
   isSpeechSynthesisSupported,
@@ -135,6 +136,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
   const [restoring, setRestoring] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [apiKeys, setApiKeys] = useState<Array<{ id: string; name: string; prefix: string; createdAt: string | null; revoked: boolean }>>([]);
+  const [isApiAdmin, setIsApiAdmin] = useState(false);
+  const [apiKeyName, setApiKeyName] = useState('');
+  const [newApiKey, setNewApiKey] = useState('');
+  const [apiKeyBusy, setApiKeyBusy] = useState(false);
+  const [apiKeyMessage, setApiKeyMessage] = useState('');
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -164,6 +171,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [tasks.length, reminders.startReminderEnabled, reminders.endReminderEnabled]);
+
+  const loadApiKeys = async () => {
+    if (!user || !user.emailVerified || isGuest) {
+      setIsApiAdmin(false);
+      setApiKeys([]);
+      return;
+    }
+    try {
+      const headers = await getApiAuthHeaders();
+      const response = await fetch(apiUrl('/api/keys'), { headers });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Unable to load API key settings.');
+      setIsApiAdmin(Boolean(data.isAdmin));
+      setApiKeys(Array.isArray(data.keys) ? data.keys : []);
+    } catch (error) {
+      setApiKeyMessage(error instanceof Error ? error.message : 'API key settings unavailable.');
+    }
+  };
+
+  useEffect(() => {
+    void loadApiKeys();
+  }, [user?.uid, user?.emailVerified, isGuest]);
+
+  const handleCreateApiKey = async () => {
+    if (!apiKeyName.trim()) {
+      setApiKeyMessage('Enter a name for this key.');
+      return;
+    }
+    setApiKeyBusy(true);
+    setApiKeyMessage('');
+    setNewApiKey('');
+    try {
+      const headers = await getApiAuthHeaders();
+      const response = await fetch(apiUrl('/api/keys'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: apiKeyName.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.key) throw new Error(data.error || 'Could not create API key.');
+      setNewApiKey(data.key);
+      setApiKeyName('');
+      await loadApiKeys();
+    } catch (error) {
+      setApiKeyMessage(error instanceof Error ? error.message : 'Could not create API key.');
+    } finally {
+      setApiKeyBusy(false);
+    }
+  };
+
+  const handleRevokeApiKey = async (id: string) => {
+    if (!window.confirm('Revoke this API key? Apps using it will stop working.')) return;
+    setApiKeyBusy(true);
+    setApiKeyMessage('');
+    try {
+      const headers = await getApiAuthHeaders();
+      const response = await fetch(apiUrl(`/api/keys/${id}`), { method: 'DELETE', headers });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not revoke API key.');
+      await loadApiKeys();
+      setApiKeyMessage('API key revoked.');
+    } catch (error) {
+      setApiKeyMessage(error instanceof Error ? error.message : 'Could not revoke API key.');
+    } finally {
+      setApiKeyBusy(false);
+    }
+  };
 
   const showSaved = (msg: string) => {
     setErrorMsg('');
@@ -338,6 +412,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenNotificationSe
           </button>
         </div>
       </div>
+
+      {/* Owner-only developer API key controls */}
+      {!isGuest && user?.emailVerified && isApiAdmin && (
+        <div className="rounded-2xl bg-white dark:bg-[#0D1428] border border-slate-200 dark:border-slate-800/90 p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-indigo-500" />
+            <h2 className="text-base font-bold font-display text-slate-900 dark:text-white">Developer API Keys</h2>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Create keys for other apps to access DISCIPLINEX AI server endpoints. A key is shown only once; store it safely and never place it in a public app or website.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input value={apiKeyName} onChange={(e) => setApiKeyName(e.target.value)} maxLength={60}
+              placeholder="Key name (e.g. My test app)"
+              className="flex-1 min-h-[42px] rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 text-sm text-slate-900 dark:text-white" />
+            <button type="button" onClick={() => void handleCreateApiKey()} disabled={apiKeyBusy}
+              className="min-h-[42px] px-4 rounded-xl bg-indigo-600 text-white text-xs font-semibold disabled:opacity-50">
+              {apiKeyBusy ? 'Please wait…' : 'Create API key'}
+            </button>
+          </div>
+          {newApiKey && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2">
+              <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">Copy this key now — it will not be displayed again.</p>
+              <code className="block break-all text-xs text-slate-800 dark:text-slate-100">{newApiKey}</code>
+              <button type="button" onClick={() => void navigator.clipboard?.writeText(newApiKey)}
+                className="min-h-[36px] px-3 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-semibold">Copy key</button>
+            </div>
+          )}
+          {apiKeyMessage && <p className="text-xs text-amber-600 dark:text-amber-300">{apiKeyMessage}</p>}
+          <div className="space-y-2">
+            {apiKeys.map((key) => (
+              <div key={key.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{key.name}</p>
+                  <p className="text-[11px] text-slate-500 font-mono">{key.prefix}… {key.revoked ? '· Revoked' : '· Active'}</p>
+                </div>
+                {!key.revoked && <button type="button" disabled={apiKeyBusy} onClick={() => void handleRevokeApiKey(key.id)}
+                  className="shrink-0 min-h-[34px] px-3 rounded-lg bg-rose-500/10 text-rose-600 text-xs font-semibold disabled:opacity-50">Revoke</button>}
+              </div>
+            ))}
+            {apiKeys.length === 0 && <p className="text-xs text-slate-500">No developer API keys yet.</p>}
+          </div>
+        </div>
+      )}
 
       {/* Edit Profile, Goals & Theme */}
       <form
