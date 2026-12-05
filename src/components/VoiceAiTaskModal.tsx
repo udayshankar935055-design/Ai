@@ -103,6 +103,8 @@ export const VoiceAiTaskModal: React.FC<VoiceAiTaskModalProps> = ({
     },
     viaVoice = false
   ) => {
+    // Ignore repeated mic callbacks while a schedule request is already running.
+    if (abortControllerRef.current) return;
     if (isNativeBackendUnconfigured()) {
       setError(
         'Voice & AI Assistant needs a hosted backend URL in the Android APK. Set VITE_API_BASE_URL in .env.local before running npm run cap:sync, or add tasks manually.'
@@ -110,7 +112,6 @@ export const VoiceAiTaskModal: React.FC<VoiceAiTaskModalProps> = ({
       return;
     }
 
-    abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 

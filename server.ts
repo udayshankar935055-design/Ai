@@ -92,12 +92,19 @@ const ROLE_INSTRUCTIONS: Record<CoachPersonaRole, string> = {
     'Role: Habit & Time Architect — an analytical routine designer who diagnoses recurring scheduling bottlenecks, overloaded transitions, and unrealistic time slots, proposing practical schedule tweaks.',
 };
 
+// Keep existing coach endpoints on their original model routing.
+// Voice uses current GenerateContent model IDs separately to avoid changing
+// unrelated AI Assistant behavior in this targeted fix.
 function resolveModel(speed?: unknown): string {
   return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
 }
 
 function resolveFallbackModel(primary: string): string {
-  return primary === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+  return primary === 'gemini-4-hydrogen' ? 'gemini-3.5-flash-lite' : 'gemini-4-hydrogen';
+}
+
+function resolveVoiceModel(speed?: unknown): string {
+  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.5-flash-lite';
 }
 
 function thinkingConfigForModel(model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
@@ -112,6 +119,21 @@ function extractGeminiErrorDetails(error: unknown): { statusCode: number; messag
   let extractedMsg = raw;
   let statusCode = 502;
   let statusText = '';
+
+  // The GenAI SDK may expose HTTP status separately from its message.
+  // Read only numeric status metadata; never log credentials or request content.
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    const response = record.response && typeof record.response === 'object'
+      ? (record.response as Record<string, unknown>)
+      : null;
+    const candidate = record.statusCode ?? record.status ?? response?.status;
+    const numericStatus = typeof candidate === 'number' ? candidate : Number(candidate);
+    if (Number.isInteger(numericStatus) && numericStatus >= 400 && numericStatus < 600) {
+      statusCode = numericStatus;
+    }
+    if (typeof record.code === 'string') statusText = record.code;
+  }
 
   const tryParseJson = (str: string): Record<string, unknown> | null => {
     try {
@@ -160,10 +182,15 @@ function extractGeminiErrorDetails(error: unknown): { statusCode: number; messag
     };
   }
   if (statusCode === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    const dailyQuota = /per day|daily|requests per day|limit.*day|quota.*day/.test(lower);
     return {
       statusCode: 429,
-      message: 'AI rate limit reached temporarily. Please wait a moment and try again.',
-      transient: true,
+      message: dailyQuota
+        ? 'Gemini daily usage limit has been reached for this project. Voice AI will work again when the limit resets.'
+        : 'Gemini is temporarily limiting requests for this project. Please wait briefly before trying again.',
+      // A 429 can represent exhausted project quota, not just a short burst.
+      // Do not fan out to another model and spend more requests on the same quota.
+      transient: false,
     };
   }
   if (statusCode === 401 || statusCode === 403 || lower.includes('api key')) {
@@ -187,13 +214,14 @@ function sleep(ms: number): Promise<void> {
 
 async function withGeminiRetryAndFallback<T>(
   primaryModel: string,
-  runWithModel: (model: string) => Promise<T>
+  runWithModel: (model: string) => Promise<T>,
+  fallbackOverride?: string
 ): Promise<T> {
-  const fallbackModel = resolveFallbackModel(primaryModel);
+  const fallbackModel = fallbackOverride || resolveFallbackModel(primaryModel);
   const attempts: Array<{ model: string; delayMs: number }> = [
     { model: primaryModel, delayMs: 0 },
-    { model: fallbackModel, delayMs: 150 },
-    { model: fallbackModel, delayMs: 250 },
+    { model: fallbackModel, delayMs: 1200 },
+    { model: fallbackModel, delayMs: 2500 },
   ];
 
   let lastError: unknown;
@@ -670,26 +698,13 @@ async function startServer() {
       return normalizeTranscript(resp.text || '');
     };
 
-    let spokenText = '';
-    let lastTranscribeErr: unknown = null;
-    for (const model of ['gemini-3.5-transcribe', 'gemini-3.1-flash-lite']) {
-      try {
-        spokenText = await runAudioTranscription(model);
-        if (spokenText || cleanBase64.length <= 45000) {
-          break;
-        }
-      } catch (err) {
-        lastTranscribeErr = err;
-        const details = extractGeminiErrorDetails(err);
-        if (details.statusCode === 503 && !details.transient) {
-          throw err;
-        }
-      }
-    }
-
-    if (!spokenText && lastTranscribeErr) {
-      throw lastTranscribeErr;
-    }
+    // Use the documented multimodal Flash-Lite model for audio transcription.
+    // It accepts inline audio and avoids depending on a separate preview model.
+    const spokenText = await withGeminiRetryAndFallback(
+      'gemini-3.5-flash-lite',
+      runAudioTranscription,
+      'gemini-4-hydrogen'
+    );
 
     return { transcript: spokenText };
   };
@@ -718,7 +733,7 @@ async function startServer() {
         return;
       }
 
-      const primaryModel = resolveModel(body?.speed ?? 'fast');
+      const primaryModel = resolveVoiceModel(body?.speed ?? 'fast');
       const role = resolveRole(body?.role ?? 'concise_buddy');
       const responseStyle = body?.responseStyle === 'balanced' ? 'balanced' : 'quick';
       const history = parseCoachHistory(body?.history);
@@ -807,7 +822,7 @@ async function startServer() {
       res.json({ transcript: spokenPrompt, mode: 'chat', reply, scheduledTasks: [] });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      console.error('AI Voice Turn error:', details.message);
+      console.error('AI Voice Turn error:', JSON.stringify({ statusCode: details.statusCode, transient: details.transient }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });
@@ -852,7 +867,7 @@ async function startServer() {
       res.json({ transcript: result.transcript });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      console.error('AI Transcribe error:', details.message);
+      console.error('AI Transcribe error:', JSON.stringify({ statusCode: details.statusCode, transient: details.transient }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });

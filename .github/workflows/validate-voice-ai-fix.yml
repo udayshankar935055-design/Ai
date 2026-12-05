@@ -1,0 +1,31 @@
+name: Validate Voice AI Fix
+
+on:
+  push:
+    branches:
+      - fix/voice-ai-rate-limit
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --include=dev
+      - name: Type check
+        run: npm run check
+      - name: Lint
+        run: npm run lint:rules
+      - name: Build web app
+        run: npm run build

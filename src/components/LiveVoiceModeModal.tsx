@@ -239,6 +239,8 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
 
   const submitVoiceTurn = useCallback(
     async (payload: { text?: string; audioBase64?: string; mimeType?: string }) => {
+      // Prevent duplicate microphone callbacks from aborting and re-sending the same turn.
+      if (thinkingRef.current) return;
       if (isNativeBackendUnconfigured()) {
         setError(
           'Voice AI needs a hosted backend URL in the Android APK. Set VITE_API_BASE_URL in .env.local before building.'
@@ -247,7 +249,6 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
       }
 
       clearScheduledListen();
-      abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
       const fetchTimeoutId = window.setTimeout(() => controller.abort(), 35000);
@@ -257,6 +258,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
       setError('');
       setSoftHint('');
       setShowHistory(false);
+      thinkingRef.current = true;
       setThinking(true);
       const startedAt = performance.now();
       const cur = settingsRef.current;
@@ -407,6 +409,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
         }
+        thinkingRef.current = false;
         setThinking(false);
       }
     },
@@ -644,6 +647,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
     recorder.cancelRecording();
     stopAssistantSpeech();
     setSpeaking(false);
+    thinkingRef.current = false;
     setThinking(false);
     setError('');
     if (turns.length > 0) {
