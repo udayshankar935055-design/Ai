@@ -682,6 +682,10 @@ async function startServer() {
 
   // Every server-side AI route requires either a verified Firebase session or a
   // valid developer key. Guest/offline-only features do not call these routes.
+  const developerKeyRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const developerKeyRateMax = Math.max(1, Number(process.env.DEVELOPER_KEY_RATE_LIMIT_MAX) || 30);
+  const developerKeyRateWindowMs = Math.max(10_000, Number(process.env.DEVELOPER_KEY_RATE_WINDOW_MS) || 60_000);
+
   app.use('/api', async (req, res, next) => {
     const protectedRoute = req.path.startsWith('/ai/') || req.path.startsWith('/coach');
     if (!protectedRoute || req.method === 'OPTIONS') return next();
@@ -698,6 +702,17 @@ async function startServer() {
         const keyDoc = await adminDb.collection('developerApiKeys').doc(hashApiKey(suppliedKey)).get();
         const data = keyDoc.data();
         if (keyDoc.exists && data && !data.revokedAt && Array.isArray(data.scopes) && data.scopes.includes('ai:use')) {
+          const now = Date.now();
+          const bucket = developerKeyRateBuckets.get(keyHash(suppliedKey));
+          if (!bucket || bucket.resetAt <= now) {
+            developerKeyRateBuckets.set(keyHash(suppliedKey), { count: 1, resetAt: now + developerKeyRateWindowMs });
+          } else if (bucket.count >= developerKeyRateMax) {
+            res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+            return res.status(429).json({ error: 'Developer API key rate limit reached. Please retry later.' });
+          } else {
+            bucket.count += 1;
+          }
+          void keyDoc.ref.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
           return next();
         }
       } catch {
