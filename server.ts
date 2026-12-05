@@ -92,18 +92,17 @@ const ROLE_INSTRUCTIONS: Record<CoachPersonaRole, string> = {
     'Role: Habit & Time Architect — an analytical routine designer who diagnoses recurring scheduling bottlenecks, overloaded transitions, and unrealistic time slots, proposing practical schedule tweaks.',
 };
 
+// Keep Voice AI on currently documented Gemini Developer API model IDs.
+// Flash-Lite is the low-latency default; Flash is the quality fallback.
 function resolveModel(speed?: unknown): string {
-  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
+  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 
 function resolveFallbackModel(primary: string): string {
-  return primary === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+  return primary === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
 }
 
-function thinkingConfigForModel(model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
-  if (model === 'gemini-4-hydrogen') {
-    return { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
-  }
+function thinkingConfigForModel(_model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
   return {};
 }
 
@@ -192,8 +191,8 @@ async function withGeminiRetryAndFallback<T>(
   const fallbackModel = resolveFallbackModel(primaryModel);
   const attempts: Array<{ model: string; delayMs: number }> = [
     { model: primaryModel, delayMs: 0 },
-    { model: fallbackModel, delayMs: 150 },
-    { model: fallbackModel, delayMs: 250 },
+    { model: fallbackModel, delayMs: 1200 },
+    { model: fallbackModel, delayMs: 2500 },
   ];
 
   let lastError: unknown;
@@ -807,7 +806,12 @@ async function startServer() {
       res.json({ transcript: spokenPrompt, mode: 'chat', reply, scheduledTasks: [] });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      console.error('AI Voice Turn error:', details.message);
+      const diagnostic = error instanceof Error ? error.message.slice(0, 1200) : String(error).slice(0, 1200);
+      console.error('AI Voice Turn error:', JSON.stringify({
+        statusCode: details.statusCode,
+        transient: details.transient,
+        diagnostic,
+      }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });
@@ -852,7 +856,12 @@ async function startServer() {
       res.json({ transcript: result.transcript });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      console.error('AI Transcribe error:', details.message);
+      const diagnostic = error instanceof Error ? error.message.slice(0, 1200) : String(error).slice(0, 1200);
+      console.error('AI Transcribe error:', JSON.stringify({
+        statusCode: details.statusCode,
+        transient: details.transient,
+        diagnostic,
+      }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });
