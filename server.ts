@@ -99,7 +99,7 @@ function resolveModel(speed?: unknown): string {
 }
 
 function resolveFallbackModel(primary: string): string {
-  return primary === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
+  return primary === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.5-flash-lite';
 }
 
 function thinkingConfigForModel(_model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
@@ -174,10 +174,13 @@ function extractGeminiErrorDetails(error: unknown): { statusCode: number; messag
     };
   }
   if (statusCode === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    const dailyQuota = /per day|daily|requests per day|limit.*day|quota.*day/.test(lower);
     return {
       statusCode: 429,
-      message: 'AI rate limit reached temporarily. Please wait a moment and try again.',
-      transient: true,
+      message: dailyQuota
+        ? 'Gemini daily usage limit has been reached for this project. Voice AI will work again when the limit resets.'
+        : 'Gemini is temporarily limiting requests for this project. Please wait briefly before trying again.',
+      transient: !dailyQuota,
     };
   }
   if (statusCode === 401 || statusCode === 403 || lower.includes('api key')) {
@@ -808,12 +811,7 @@ async function startServer() {
       res.json({ transcript: spokenPrompt, mode: 'chat', reply, scheduledTasks: [] });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      const diagnostic = error instanceof Error ? error.message.slice(0, 1200) : String(error).slice(0, 1200);
-      console.error('AI Voice Turn error:', JSON.stringify({
-        statusCode: details.statusCode,
-        transient: details.transient,
-        diagnostic,
-      }));
+      console.error('AI Voice Turn error:', JSON.stringify({ statusCode: details.statusCode, transient: details.transient }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });
@@ -858,12 +856,7 @@ async function startServer() {
       res.json({ transcript: result.transcript });
     } catch (error) {
       const details = extractGeminiErrorDetails(error);
-      const diagnostic = error instanceof Error ? error.message.slice(0, 1200) : String(error).slice(0, 1200);
-      console.error('AI Transcribe error:', JSON.stringify({
-        statusCode: details.statusCode,
-        transient: details.transient,
-        diagnostic,
-      }));
+      console.error('AI Transcribe error:', JSON.stringify({ statusCode: details.statusCode, transient: details.transient }));
       res.status(details.statusCode).json({ error: details.message });
     }
   });
