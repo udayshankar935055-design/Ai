@@ -92,14 +92,19 @@ const ROLE_INSTRUCTIONS: Record<CoachPersonaRole, string> = {
     'Role: Habit & Time Architect — an analytical routine designer who diagnoses recurring scheduling bottlenecks, overloaded transitions, and unrealistic time slots, proposing practical schedule tweaks.',
 };
 
-// Keep Voice AI on currently documented Gemini Developer API model IDs.
-// Flash-Lite is the low-latency default; Flash is the quality fallback.
+// Keep existing coach endpoints on their original model routing.
+// Voice uses current GenerateContent model IDs separately to avoid changing
+// unrelated AI Assistant behavior in this targeted fix.
 function resolveModel(speed?: unknown): string {
-  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
+  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
 }
 
 function resolveFallbackModel(primary: string): string {
-  return primary === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.5-flash-lite';
+  return primary === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+}
+
+function resolveVoiceModel(speed?: unknown): string {
+  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 
 function thinkingConfigForModel(_model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
@@ -724,7 +729,7 @@ async function startServer() {
         return;
       }
 
-      const primaryModel = resolveModel(body?.speed ?? 'fast');
+      const primaryModel = resolveVoiceModel(body?.speed ?? 'fast');
       const role = resolveRole(body?.role ?? 'concise_buddy');
       const responseStyle = body?.responseStyle === 'balanced' ? 'balanced' : 'quick';
       const history = parseCoachHistory(body?.history);
