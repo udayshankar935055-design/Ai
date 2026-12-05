@@ -112,6 +112,21 @@ function extractGeminiErrorDetails(error: unknown): { statusCode: number; messag
   let statusCode = 502;
   let statusText = '';
 
+  // The GenAI SDK may expose HTTP status separately from its message.
+  // Read only numeric status metadata; never log credentials or request content.
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    const response = record.response && typeof record.response === 'object'
+      ? (record.response as Record<string, unknown>)
+      : null;
+    const candidate = record.statusCode ?? record.status ?? response?.status;
+    const numericStatus = typeof candidate === 'number' ? candidate : Number(candidate);
+    if (Number.isInteger(numericStatus) && numericStatus >= 400 && numericStatus < 600) {
+      statusCode = numericStatus;
+    }
+    if (typeof record.code === 'string') statusText = record.code;
+  }
+
   const tryParseJson = (str: string): Record<string, unknown> | null => {
     try {
       const parsed = JSON.parse(str) as unknown;
@@ -669,26 +684,13 @@ async function startServer() {
       return normalizeTranscript(resp.text || '');
     };
 
-    let spokenText = '';
-    let lastTranscribeErr: unknown = null;
-    for (const model of ['gemini-3.5-transcribe', 'gemini-3.1-flash-lite']) {
-      try {
-        spokenText = await runAudioTranscription(model);
-        if (spokenText || cleanBase64.length <= 45000) {
-          break;
-        }
-      } catch (err) {
-        lastTranscribeErr = err;
-        const details = extractGeminiErrorDetails(err);
-        if (details.statusCode === 503 && !details.transient) {
-          throw err;
-        }
-      }
-    }
-
-    if (!spokenText && lastTranscribeErr) {
-      throw lastTranscribeErr;
-    }
+    // Use the dedicated transcription model first, then the current general
+    // Flash model as a bounded fallback. The old 3.1 Flash-Lite fallback is
+    // retired/routed and did not share the same retry handling as chat turns.
+    const spokenText = await withGeminiRetryAndFallback(
+      'gemini-3.5-transcribe',
+      runAudioTranscription
+    );
 
     return { transcript: spokenText };
   };
