@@ -204,9 +204,10 @@ function sleep(ms: number): Promise<void> {
 
 async function withGeminiRetryAndFallback<T>(
   primaryModel: string,
-  runWithModel: (model: string) => Promise<T>
+  runWithModel: (model: string) => Promise<T>,
+  fallbackOverride?: string
 ): Promise<T> {
-  const fallbackModel = resolveFallbackModel(primaryModel);
+  const fallbackModel = fallbackOverride || resolveFallbackModel(primaryModel);
   const attempts: Array<{ model: string; delayMs: number }> = [
     { model: primaryModel, delayMs: 0 },
     { model: fallbackModel, delayMs: 1200 },
@@ -692,7 +693,8 @@ async function startServer() {
     // retired/routed and did not share the same retry handling as chat turns.
     const spokenText = await withGeminiRetryAndFallback(
       'gemini-3.5-transcribe',
-      runAudioTranscription
+      runAudioTranscription,
+      'gemini-3.5-flash-lite'
     );
 
     return { transcript: spokenText };
