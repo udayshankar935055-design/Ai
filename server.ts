@@ -107,7 +107,10 @@ function resolveVoiceModel(speed?: unknown): string {
   return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.5-flash-lite';
 }
 
-function thinkingConfigForModel(_model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
+function thinkingConfigForModel(model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
+  if (model === 'gemini-4-hydrogen') {
+    return { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
+  }
   return {};
 }
 
