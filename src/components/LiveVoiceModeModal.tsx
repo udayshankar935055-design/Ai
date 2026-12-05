@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useLiveSpeech } from '../hooks/useLiveSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
-import { apiUrl, isNativeBackendUnconfigured } from '../lib/api';
+import { apiUrl, getApiAuthHeaders, isNativeBackendUnconfigured } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useDiscipline } from '../context/DisciplineContext';
 import {
@@ -264,7 +264,7 @@ export const LiveVoiceModeModal: React.FC<LiveVoiceModeModalProps> = ({
       try {
         const res = await fetch(apiUrl('/api/ai/voice-turn'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await getApiAuthHeaders(),
           signal: controller.signal,
           body: JSON.stringify({
             ...payload,
