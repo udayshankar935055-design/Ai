@@ -96,19 +96,19 @@ const ROLE_INSTRUCTIONS: Record<CoachPersonaRole, string> = {
 // Voice uses current GenerateContent model IDs separately to avoid changing
 // unrelated AI Assistant behavior in this targeted fix.
 function resolveModel(speed?: unknown): string {
-  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.1-flash-lite';
+  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 
 function resolveFallbackModel(primary: string): string {
-  return primary === 'gemini-4-hydrogen' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
+  return primary === 'gemini-3.8-flash' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
 }
 
 function resolveVoiceModel(speed?: unknown): string {
-  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.5-flash-lite';
+  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
 }
 
 function thinkingConfigForModel(model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
-  if (model === 'gemini-4-hydrogen') {
+  if (model === 'gemini-3.8-flash') {
     return { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
   }
   return {};
@@ -703,7 +703,7 @@ async function startServer() {
     const spokenText = await withGeminiRetryAndFallback(
       'gemini-3.5-flash-lite',
       runAudioTranscription,
-      'gemini-4-hydrogen'
+      'gemini-3.8-flash'
     );
 
     return { transcript: spokenText };
@@ -964,7 +964,7 @@ async function startServer() {
         .filter(Boolean)
         .join('\n\n');
 
-      const parseResponse = await withGeminiRetryAndFallback('gemini-3.1-flash-lite', (model) =>
+      const parseResponse = await withGeminiRetryAndFallback('gemini-3.5-flash-lite', (model) =>
         ai.models.generateContent({
           model,
           contents: instructionText,
@@ -1048,7 +1048,7 @@ async function startServer() {
       const todayDate = context.todayDate || new Date().toISOString().slice(0, 10);
       const safeContext = JSON.stringify(context).slice(0, 6000);
 
-      const response = await withGeminiRetryAndFallback('gemini-4-hydrogen', (model) =>
+      const response = await withGeminiRetryAndFallback('gemini-3.8-flash', (model) =>
         ai.models.generateContent({
           model,
           contents: [
@@ -1472,7 +1472,7 @@ async function startServer() {
           }))
         : [];
 
-      const response = await withGeminiRetryAndFallback('gemini-4-hydrogen', (model) =>
+      const response = await withGeminiRetryAndFallback('gemini-3.8-flash', (model) =>
         ai.models.generateContent({
           model,
           contents: [
