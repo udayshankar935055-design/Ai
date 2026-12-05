@@ -23,7 +23,7 @@ import { useLiveSpeech } from '../hooks/useLiveSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { LiveVoiceModeModal } from './LiveVoiceModeModal';
 import { VoiceDiagnosticPanel } from './VoiceDiagnosticPanel';
-import { apiUrl, isNativeBackendUnconfigured } from '../lib/api';
+import { apiUrl, getApiAuthHeaders, isNativeBackendUnconfigured } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { CoachRole, CoachSpeed, useDiscipline } from '../context/DisciplineContext';
 import { AiPlanInsights, RepeatOption, TaskPriority } from '../types/discipline';
@@ -366,7 +366,7 @@ export const CoachView: React.FC<{ compact?: boolean }> = ({ compact = false }) 
     }> => {
       const res = await fetch(apiUrl('/api/coach'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiAuthHeaders(),
         body: JSON.stringify({
           message: cleanText,
           history: priorHistory,
@@ -393,7 +393,7 @@ export const CoachView: React.FC<{ compact?: boolean }> = ({ compact = false }) 
     try {
       const res = await fetch(apiUrl('/api/coach/stream'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiAuthHeaders(),
         body: JSON.stringify({
           message: cleanText,
           history: priorHistory,
@@ -643,7 +643,7 @@ export const CoachView: React.FC<{ compact?: boolean }> = ({ compact = false }) 
     try {
       const res = await fetch(apiUrl('/api/ai/transcribe'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiAuthHeaders(),
         body: JSON.stringify({ audioBase64, mimeType }),
       });
 
@@ -749,7 +749,7 @@ export const CoachView: React.FC<{ compact?: boolean }> = ({ compact = false }) 
     try {
       const res = await fetch(apiUrl('/api/ai/plan-insights'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiAuthHeaders(),
         body: JSON.stringify({ context: buildAiContextPayload() }),
       });
       const contentType = res.headers.get('content-type') || '';
