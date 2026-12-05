@@ -2,7 +2,7 @@ name: Build Android APK & Mobile Release
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, fix/voice-ai-rate-limit]
   workflow_dispatch:
 
 permissions:
