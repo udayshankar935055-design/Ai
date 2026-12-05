@@ -104,7 +104,7 @@ function resolveFallbackModel(primary: string): string {
 }
 
 function resolveVoiceModel(speed?: unknown): string {
-  return speed === 'balanced' ? 'gemini-3.8-flash' : 'gemini-3.5-flash-lite';
+  return speed === 'balanced' ? 'gemini-4-hydrogen' : 'gemini-3.5-flash-lite';
 }
 
 function thinkingConfigForModel(_model: string): { thinkingConfig?: { thinkingLevel: ThinkingLevel } } {
@@ -185,7 +185,9 @@ function extractGeminiErrorDetails(error: unknown): { statusCode: number; messag
       message: dailyQuota
         ? 'Gemini daily usage limit has been reached for this project. Voice AI will work again when the limit resets.'
         : 'Gemini is temporarily limiting requests for this project. Please wait briefly before trying again.',
-      transient: !dailyQuota,
+      // A 429 can represent exhausted project quota, not just a short burst.
+      // Do not fan out to another model and spend more requests on the same quota.
+      transient: false,
     };
   }
   if (statusCode === 401 || statusCode === 403 || lower.includes('api key')) {
@@ -693,13 +695,12 @@ async function startServer() {
       return normalizeTranscript(resp.text || '');
     };
 
-    // Use the dedicated transcription model first, then the current general
-    // Flash model as a bounded fallback. The old 3.1 Flash-Lite fallback is
-    // retired/routed and did not share the same retry handling as chat turns.
+    // Use the documented multimodal Flash-Lite model for audio transcription.
+    // It accepts inline audio and avoids depending on a separate preview model.
     const spokenText = await withGeminiRetryAndFallback(
-      'gemini-3.5-transcribe',
+      'gemini-3.5-flash-lite',
       runAudioTranscription,
-      'gemini-3.5-flash-lite'
+      'gemini-4-hydrogen'
     );
 
     return { transcript: spokenText };
