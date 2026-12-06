@@ -490,40 +490,14 @@ async function runScheduleAwareTurn(params: {
 
   const todayDate = context?.todayDate || new Date().toISOString().slice(0, 10);
   const relativeDurationMinutes = parseFromNowDurationMinutes(userMessage);
-  if (relativeDurationMinutes) {
-    const localNow = getClientLocalClock(context?.clientNowIso, context?.timeZone);
-    const startMinutes = toMinutes(localNow.time);
-    const endMinutes = startMinutes + relativeDurationMinutes;
-    if (endMinutes > 23 * 60 + 59) {
-      return {
-        mode: 'chat',
-        reply: 'यह समय आधी रात के पार जा रहा है। कृपया आज के लिए छोटा समय चुनें या कल का समय बताएं।',
-        scheduledTasks: [],
-      };
-    }
-    const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
-    const task = sanitizeParsedTask({
-      title: 'Focus Session',
-      category: 'Study',
-      priority: 'medium',
-      startTime: localNow.time,
-      endTime,
-      daysOfWeek: [localNow.dayOfWeek],
-      repeatOption: 'once',
-      specificDate: localNow.date,
-      description: 'Created from a relative-time request using the device local clock.',
-    }, localNow.date);
-    const durationLabel = relativeDurationMinutes % 60 === 0
-      ? `${relativeDurationMinutes / 60} hour${relativeDurationMinutes === 60 ? '' : 's'}`
-      : `${relativeDurationMinutes} minutes`;
-    return {
-      mode: 'schedule',
-      reply: `आपका Focus Session आज ${formatClockForReply(task.startTime)} से ${formatClockForReply(task.endTime)} तक (${durationLabel}) के लिए शेड्यूल किया गया है।`,
-      scheduledTasks: [task],
-    };
-  }
-
-
+  const localNow = getClientLocalClock(context?.clientNowIso, context?.timeZone);
+  const durationWindow = relativeDurationMinutes
+    ? (() => {
+        const endMinutes = toMinutes(localNow.time) + relativeDurationMinutes;
+        const endClock = `${String(Math.floor((endMinutes % 1440) / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+        return { durationMinutes: relativeDurationMinutes, start: localNow.time, end: endClock, endDate: endMinutes >= 1440 ? 'next day' : 'today' };
+      })()
+    : null;
   const existingTasksSnapshot = Array.isArray(context?.tasks)
     ? JSON.stringify(context.tasks.slice(0, 24)).slice(0, 2500)
     : '[]';
@@ -551,6 +525,8 @@ async function runScheduleAwareTurn(params: {
   const prompt = [
     systemInstruction,
     `Today's date is ${todayDate} (day of week ${new Date(`${todayDate}T12:00:00`).getDay()}, where 0=Sun..6=Sat).`,
+    `User's current local time is ${formatClockForReply(localNow.time)} in timezone ${typeof context?.timeZone === 'string' ? context.timeZone : 'Asia/Kolkata'}.`,
+        durationWindow ? `IMPORTANT DURATION WINDOW: The user asked for a timetable from now for ${durationWindow.durationMinutes} minutes. Build a real multi-activity timetable inside this exact window: start at ${durationWindow.start}, finish by ${durationWindow.end} (${durationWindow.endDate}). Divide the available time sensibly into 2 or more useful tasks/activities when appropriate, using the user's goals, habits and pending tasks, and include short breaks if useful. Return separate task objects with non-overlapping times. Do NOT create one generic Focus Session covering the whole window. Do NOT schedule anything outside this window.` : '',
     historyText ? `Recent conversation:\n${historyText}` : '',
     `User request:\n"${userMessage}"`,
     `User's current active timetable blocks (DO NOT overlap these times unless replacing/asked):\n${existingTasksSnapshot}`,
@@ -562,6 +538,7 @@ async function runScheduleAwareTurn(params: {
     `   - Use "chat" ONLY if the user is purely asking to read/view their existing schedule (without asking to add/create/plan anything) or asking a general question.`,
     `2. If mode is "schedule":`,
     `   - Output 1 to 6 realistic tasks in "tasks" grounded in the user's request and snapshot details (study goals, pending habits, focus target, missed task recovery).`,
+    `   - If a duration window is supplied above, fill it with separate useful task blocks (not one all-window task); the first starts at the supplied current time and the last finishes at the supplied end time. Split the requested duration sensibly and do not go outside it.`,
     `   - Always use 24-hour HH:MM startTime/endTime (e.g. 2 PM -> 14:00 to 15:00), valid category (Study, Work, Exercise, Personal, Deep Work, Fitness, Reading, Mindfulness, Health, or Projects), priority (high, medium, low), daysOfWeek (0..6), and repeatOption (daily, weekdays, weekends, custom, once; if "once", set specificDate to ${todayDate} or the requested YYYY-MM-DD).`,
     `   - Pick free non-overlapping slots if user didn't specify an exact clock time.`,
     `   - Write "reply" confirming the exact tasks & times scheduled (in natural spoken/chat style in the user's language, keeping Devanagari Hindi for Hindi/Hinglish).`,
@@ -1022,39 +999,16 @@ async function startServer() {
         return;
       }
 
-      // Relative "from now for N hours/minutes" requests are calculated deterministically
-      // from the user's device clock and timezone instead of relying on an LLM guess.
+      // Detect the requested duration, then let the planner divide it into multiple useful tasks.
       const relativeDurationMinutes = parseFromNowDurationMinutes(combinedText);
-      if (relativeDurationMinutes) {
-        const localNow = getClientLocalClock(body?.clientNowIso, body?.timeZone);
-        const startMinutes = toMinutes(localNow.time);
-        const endMinutes = startMinutes + relativeDurationMinutes;
-        if (endMinutes > 23 * 60 + 59) {
-          res.status(422).json({
-            error: 'यह समय आधी रात के पार जा रहा है। कृपया आज के लिए छोटा समय चुनें या कल का समय बताएं।',
-          });
-          return;
-        }
-        const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
-        const task = {
-          title: 'Focus Session',
-          category: 'Study',
-          priority: 'medium' as const,
-          startTime: localNow.time,
-          endTime,
-          daysOfWeek: [localNow.dayOfWeek],
-          repeatOption: 'once' as const,
-          specificDate: localNow.date,
-          description: 'Created from a relative-time request using the device local clock.',
-        };
-        const durationLabel = relativeDurationMinutes % 60 === 0
-          ? `${relativeDurationMinutes / 60} hour${relativeDurationMinutes === 60 ? '' : 's'}`
-          : `${relativeDurationMinutes} minutes`;
-        const reply = `आपका Focus Session आज ${formatClockForReply(task.startTime)} से ${formatClockForReply(task.endTime)} तक (${durationLabel}) के लिए सेट करने के लिए तैयार है।`;
-        res.json({ transcript, mode: 'schedule', reply, tasks: [task] });
-        return;
-      }
-
+      const localNow = getClientLocalClock(body?.clientNowIso, body?.timeZone);
+      const durationWindow = relativeDurationMinutes
+        ? (() => {
+            const endMinutes = toMinutes(localNow.time) + relativeDurationMinutes;
+            const endClock = `${String(Math.floor((endMinutes % 1440) / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+            return { durationMinutes: relativeDurationMinutes, start: localNow.time, end: endClock, endDate: endMinutes >= 1440 ? 'next day' : 'today' };
+          })()
+        : null;
       const existingSnapshot = Array.isArray(body?.existingTasks)
         ? JSON.stringify(body.existingTasks.slice(0, 25)).slice(0, 2500)
         : '[]';
@@ -1074,6 +1028,8 @@ async function startServer() {
 
       const instructionText = [
         `You are DISCIPLINEX AI's fast Voice & AI Assistant (Google AI Mode + Timetable Planner). Today's date is ${todayDate}.`,
+        `The user's current local time is ${formatClockForReply(localNow.time)} (timezone: ${typeof body?.timeZone === 'string' ? body.timeZone : 'Asia/Kolkata'}).`,
+                durationWindow ? `IMPORTANT DURATION WINDOW: The user wants a timetable from now for ${durationWindow.durationMinutes} minutes. Create a real multi-activity plan within ${durationWindow.start} to ${durationWindow.end} (${durationWindow.endDate}). Divide it into multiple separate, non-overlapping task objects based on the user's goals and existing tasks; include short breaks if useful. Do NOT return one generic Focus Session spanning the entire window. No tasks outside this window.` : '',
         recentHistory ? `Recent conversation:\n${recentHistory}` : '',
         `User input:\n"${combinedText}"`,
         `Existing active timetable blocks (avoid overlapping these times when scheduling):\n${existingSnapshot}`,
@@ -1086,6 +1042,7 @@ async function startServer() {
         `   - Set "reply" to a crisp, quick, helpful answer in the user's language (2-4 natural sentences unless detailed steps are requested).`,
         `3. If mode is "schedule":`,
         `   - Extract 1 to 8 realistic timetable tasks in "tasks" using 24-hour HH:MM startTime/endTime, categories (Study, Work, Exercise, Personal, Deep Work, Fitness, Reading, Mindfulness, Health, or Projects), priority (high, medium, low), daysOfWeek (0=Sun..6=Sat), repeatOption (daily, weekdays, weekends, custom, once; if once set specificDate YYYY-MM-DD defaulting to ${todayDate}).`,
+        `   - When a duration window is supplied, split it into multiple useful non-overlapping timetable blocks; first block begins at the supplied current time and the last ends at the supplied window end. Never make one generic task fill the entire window.`,
         `   - Set "reply" to a brief 1-sentence confirmation.`,
       ]
         .filter(Boolean)
