@@ -1728,7 +1728,11 @@ export const DisciplineProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         );
       }
 
-      const contextPayload = buildAiContextPayload();
+      const contextPayload = {
+        ...buildAiContextPayload(),
+        clientNowIso: new Date().toISOString(),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+      };
 
       setStreamingCoachReply('');
       let assembledReply = '';
