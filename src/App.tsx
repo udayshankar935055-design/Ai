@@ -217,7 +217,7 @@ const AppWorkspace: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenNewTask}
-            className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer`}
+            className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             New Task
