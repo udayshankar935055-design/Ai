@@ -217,7 +217,7 @@ const AppWorkspace: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenNewTask}
-            className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer"
+            className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer`}
           >
             <Plus className="w-4 h-4" />
             New Task
@@ -290,7 +290,7 @@ const AppWorkspace: React.FC = () => {
       </aside>
 
       {/* Mobile Compact Header (<= 52px) */}
-      <header className={`${isNativeApp ? '' : 'lg:hidden'} sticky top-0 z-30 h-13 px-4 bg-white/90 dark:bg-[#0B1122]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between pt-safe">
+      <header className={`${isNativeApp ? '' : 'lg:hidden'} sticky top-0 z-30 h-13 px-4 bg-white/90 dark:bg-[#0B1122]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between pt-safe`}>
         <span className="text-base font-bold font-display tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
           DISCIPLINEX AI
         </span>
@@ -388,7 +388,7 @@ const AppWorkspace: React.FC = () => {
 
       {/* Mobile Fixed Bottom Tab Bar */}
       <nav
-        className={`${isNativeApp ? '' : 'lg:hidden'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B1122]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe"
+        className={`${isNativeApp ? '' : 'lg:hidden'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B1122]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe`}
         aria-label="Mobile Bottom Navigation"
       >
         <div className="grid grid-cols-5 items-center h-15">
@@ -451,7 +451,7 @@ const AppWorkspace: React.FC = () => {
             setLiveVoiceOpen(true);
           }}
           aria-label="Open Live Voice AI Assistant"
-          className={`inline-flex fixed ${isNativeApp ? 'bottom-20 right-4' : 'bottom-20 lg:bottom-6 right-4 lg:right-6'} z-40 min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-xs font-semibold items-center gap-2 shadow-xl shadow-indigo-950/40 hover:opacity-95 transition-opacity cursor-pointer"
+          className={`inline-flex fixed ${isNativeApp ? 'bottom-20 right-4' : 'bottom-20 lg:bottom-6 right-4 lg:right-6'} z-40 min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-xs font-semibold items-center gap-2 shadow-xl shadow-indigo-950/40 hover:opacity-95 transition-opacity cursor-pointer`}
         >
           <Mic className="w-4 h-4" />
           <span>Voice AI</span>
