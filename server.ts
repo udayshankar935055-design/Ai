@@ -40,6 +40,8 @@ type CoachSpeedMode = 'balanced' | 'fast';
 interface CoachContextPayload {
   displayName?: string;
   todayDate?: string;
+  clientNowIso?: string;
+  timeZone?: string;
   dailyScore?: number;
   weeklyScore?: number;
   monthlyScore?: number;
@@ -487,6 +489,41 @@ async function runScheduleAwareTurn(params: {
     params;
 
   const todayDate = context?.todayDate || new Date().toISOString().slice(0, 10);
+  const relativeDurationMinutes = parseFromNowDurationMinutes(userMessage);
+  if (relativeDurationMinutes) {
+    const localNow = getClientLocalClock(context?.clientNowIso, context?.timeZone);
+    const startMinutes = toMinutes(localNow.time);
+    const endMinutes = startMinutes + relativeDurationMinutes;
+    if (endMinutes > 23 * 60 + 59) {
+      return {
+        mode: 'chat',
+        reply: 'यह समय आधी रात के पार जा रहा है। कृपया आज के लिए छोटा समय चुनें या कल का समय बताएं।',
+        scheduledTasks: [],
+      };
+    }
+    const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+    const task = sanitizeParsedTask({
+      title: 'Focus Session',
+      category: 'Study',
+      priority: 'medium',
+      startTime: localNow.time,
+      endTime,
+      daysOfWeek: [localNow.dayOfWeek],
+      repeatOption: 'once',
+      specificDate: localNow.date,
+      description: 'Created from a relative-time request using the device local clock.',
+    }, localNow.date);
+    const durationLabel = relativeDurationMinutes % 60 === 0
+      ? `${relativeDurationMinutes / 60} hour${relativeDurationMinutes === 60 ? '' : 's'}`
+      : `${relativeDurationMinutes} minutes`;
+    return {
+      mode: 'schedule',
+      reply: `आपका Focus Session आज ${formatClockForReply(task.startTime)} से ${formatClockForReply(task.endTime)} तक (${durationLabel}) के लिए शेड्यूल किया गया है।`,
+      scheduledTasks: [task],
+    };
+  }
+
+
   const existingTasksSnapshot = Array.isArray(context?.tasks)
     ? JSON.stringify(context.tasks.slice(0, 24)).slice(0, 2500)
     : '[]';
