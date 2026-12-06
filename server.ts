@@ -40,6 +40,8 @@ type CoachSpeedMode = 'balanced' | 'fast';
 interface CoachContextPayload {
   displayName?: string;
   todayDate?: string;
+  clientNowIso?: string;
+  timeZone?: string;
   dailyScore?: number;
   weeklyScore?: number;
   monthlyScore?: number;
@@ -297,6 +299,76 @@ function toMinutes(hhmm: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
+function getClientLocalClock(clientNowIso: unknown, requestedTimeZone: unknown): {
+  date: string;
+  time: string;
+  dayOfWeek: number;
+} {
+  const instant =
+    typeof clientNowIso === 'string' && !Number.isNaN(Date.parse(clientNowIso))
+      ? new Date(clientNowIso)
+      : new Date();
+  let timeZone = 'Asia/Kolkata';
+  if (typeof requestedTimeZone === 'string' && requestedTimeZone.trim()) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: requestedTimeZone }).format(instant);
+      timeZone = requestedTimeZone;
+    } catch {
+      // Use India time as the safe default for this India-first app.
+    }
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '00';
+  const date = `${part('year')}-${part('month')}-${part('day')}`;
+  const hour = part('hour');
+  const minute = part('minute');
+  const [year, month, day] = date.split('-').map(Number);
+  return {
+    date,
+    time: `${hour}:${minute}`,
+    dayOfWeek: new Date(Date.UTC(year, month - 1, day)).getUTCDay(),
+  };
+}
+
+function parseFromNowDurationMinutes(text: string): number | null {
+  const fromNow = /(abhi\s*se|abhi\s*se\s*(?:lekar|leke|agle|agale)|अभी\s*से|अभी\s*से\s*(?:लेकर|लेके|अगले|आगे)|from\s+now|starting\s+now|starting\s+from\s+now)/i.test(text);
+  if (!fromNow) return null;
+
+  const hourMatch = text.match(/(\d+|one|a|an|एक|डेढ़|सवा)\s*(?:hours?|hrs?|घंटा|घंटे|घंटों)/i);
+  if (hourMatch) {
+    const token = hourMatch[1].toLowerCase();
+    const amount = token === 'one' || token === 'a' || token === 'an' || token === 'एक'
+      ? 1
+      : token === 'डेढ़' ? 1.5 : token === 'सवा' ? 1.25 : Number(token);
+    if (Number.isFinite(amount) && amount > 0 && amount <= 12) return Math.round(amount * 60);
+  }
+
+  const minuteMatch = text.match(/(\d+|one|a|an|एक|आधा)\s*(?:minutes?|mins?|मिनट)/i);
+  if (minuteMatch) {
+    const token = minuteMatch[1].toLowerCase();
+    const amount = token === 'one' || token === 'a' || token === 'an' || token === 'एक'
+      ? 1
+      : token === 'आधा' ? 0.5 : Number(token);
+    if (Number.isFinite(amount) && amount > 0 && amount <= 720) return Math.max(1, Math.round(amount));
+  }
+  return null;
+}
+
+function formatClockForReply(hhmm: string): string {
+  const [hour, minute] = hhmm.split(':').map(Number);
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${String(minute).padStart(2, '0')} ${suffix}`;
+}
+
 function sanitizeParsedTask(
   item: Record<string, unknown>,
   todayDate: string
@@ -417,6 +489,41 @@ async function runScheduleAwareTurn(params: {
     params;
 
   const todayDate = context?.todayDate || new Date().toISOString().slice(0, 10);
+  const relativeDurationMinutes = parseFromNowDurationMinutes(userMessage);
+  if (relativeDurationMinutes) {
+    const localNow = getClientLocalClock(context?.clientNowIso, context?.timeZone);
+    const startMinutes = toMinutes(localNow.time);
+    const endMinutes = startMinutes + relativeDurationMinutes;
+    if (endMinutes > 23 * 60 + 59) {
+      return {
+        mode: 'chat',
+        reply: 'यह समय आधी रात के पार जा रहा है। कृपया आज के लिए छोटा समय चुनें या कल का समय बताएं।',
+        scheduledTasks: [],
+      };
+    }
+    const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+    const task = sanitizeParsedTask({
+      title: 'Focus Session',
+      category: 'Study',
+      priority: 'medium',
+      startTime: localNow.time,
+      endTime,
+      daysOfWeek: [localNow.dayOfWeek],
+      repeatOption: 'once',
+      specificDate: localNow.date,
+      description: 'Created from a relative-time request using the device local clock.',
+    }, localNow.date);
+    const durationLabel = relativeDurationMinutes % 60 === 0
+      ? `${relativeDurationMinutes / 60} hour${relativeDurationMinutes === 60 ? '' : 's'}`
+      : `${relativeDurationMinutes} minutes`;
+    return {
+      mode: 'schedule',
+      reply: `आपका Focus Session आज ${formatClockForReply(task.startTime)} से ${formatClockForReply(task.endTime)} तक (${durationLabel}) के लिए शेड्यूल किया गया है।`,
+      scheduledTasks: [task],
+    };
+  }
+
+
   const existingTasksSnapshot = Array.isArray(context?.tasks)
     ? JSON.stringify(context.tasks.slice(0, 24)).slice(0, 2500)
     : '[]';
@@ -865,6 +972,8 @@ async function startServer() {
         audioBase64?: unknown;
         mimeType?: unknown;
         todayDate?: unknown;
+        clientNowIso?: unknown;
+        timeZone?: unknown;
         existingTasks?: unknown;
         history?: unknown;
       };
@@ -910,6 +1019,39 @@ async function startServer() {
             ? 'Could not detect clear speech in your recording. Please speak clearly near the microphone or type below.'
             : 'Please speak into the microphone or type a question or schedule request.',
         });
+        return;
+      }
+
+      // Relative "from now for N hours/minutes" requests are calculated deterministically
+      // from the user's device clock and timezone instead of relying on an LLM guess.
+      const relativeDurationMinutes = parseFromNowDurationMinutes(combinedText);
+      if (relativeDurationMinutes) {
+        const localNow = getClientLocalClock(body?.clientNowIso, body?.timeZone);
+        const startMinutes = toMinutes(localNow.time);
+        const endMinutes = startMinutes + relativeDurationMinutes;
+        if (endMinutes > 23 * 60 + 59) {
+          res.status(422).json({
+            error: 'यह समय आधी रात के पार जा रहा है। कृपया आज के लिए छोटा समय चुनें या कल का समय बताएं।',
+          });
+          return;
+        }
+        const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
+        const task = {
+          title: 'Focus Session',
+          category: 'Study',
+          priority: 'medium' as const,
+          startTime: localNow.time,
+          endTime,
+          daysOfWeek: [localNow.dayOfWeek],
+          repeatOption: 'once' as const,
+          specificDate: localNow.date,
+          description: 'Created from a relative-time request using the device local clock.',
+        };
+        const durationLabel = relativeDurationMinutes % 60 === 0
+          ? `${relativeDurationMinutes / 60} hour${relativeDurationMinutes === 60 ? '' : 's'}`
+          : `${relativeDurationMinutes} minutes`;
+        const reply = `आपका Focus Session आज ${formatClockForReply(task.startTime)} से ${formatClockForReply(task.endTime)} तक (${durationLabel}) के लिए सेट करने के लिए तैयार है।`;
+        res.json({ transcript, mode: 'schedule', reply, tasks: [task] });
         return;
       }
 

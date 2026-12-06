@@ -127,6 +127,8 @@ export const VoiceAiTaskModal: React.FC<VoiceAiTaskModalProps> = ({
         body: JSON.stringify({
           ...payload,
           todayDate: toDateKey(new Date()),
+          clientNowIso: new Date().toISOString(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
           history: historyRef.current.slice(-6),
           existingTasks: tasks.slice(0, 25).map((t) => ({
             title: t.title,
