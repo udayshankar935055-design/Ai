@@ -30,3 +30,30 @@
 .pt-safe {
   padding-top: env(safe-area-inset-top);
 }
+
+
+/* Keep the Capacitor Android WebView constrained to the physical phone viewport. */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+html,
+body {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+
+.native-app body {
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.native-app #root {
+  min-height: 100dvh;
+  overflow-x: clip;
+}

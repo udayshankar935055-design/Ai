@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   BarChart3,
   CalendarClock,
@@ -67,6 +68,7 @@ interface InstallPromptEvent extends Event {
 }
 
 const AppWorkspace: React.FC = () => {
+  const isNativeApp = Capacitor.isNativePlatform();
   const { user, profile, isGuest, authReady, needsEmailVerification, firestoreOnline } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
@@ -77,7 +79,7 @@ const AppWorkspace: React.FC = () => {
   const [brandImgError, setBrandImgError] = useState(false);
   const [notifSetupOpen, setNotifSetupOpen] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [isPwaInstalled, setIsPwaInstalled] = useState(false);
+  const [isPwaInstalled, setIsPwaInstalled] = useState(isNativeApp);
 
   const NOTIFICATION_SETUP_SEEN_KEY = 'disciplinex_notification_setup_seen_v1';
 
@@ -92,6 +94,13 @@ const AppWorkspace: React.FC = () => {
   }, [authReady]);
 
   useEffect(() => {
+    // A Capacitor APK is already installed as a native app; never offer the PWA install action inside it.
+    if (isNativeApp) {
+      setIsPwaInstalled(true);
+      setInstallPromptEvent(null);
+      return;
+    }
+
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
       Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     setIsPwaInstalled(isStandalone);
@@ -111,7 +120,7 @@ const AppWorkspace: React.FC = () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [isNativeApp]);
 
   const handleInstallApp = async () => {
     if (!installPromptEvent) {
@@ -181,9 +190,10 @@ const AppWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#070B19] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
+    <div className={`min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-[#070B19] text-slate-900 dark:text-slate-100 flex flex-col ${isNativeApp ? '' : 'lg:flex-row'}`}>
+      
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-[#0B1122] border-r border-slate-200 dark:border-slate-800/90 p-5 justify-between z-30">
+      <aside className={isNativeApp ? "hidden" : "hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-[#0B1122] border-r border-slate-200 dark:border-slate-800/90 p-5 justify-between z-30"}>
         <div className="space-y-7">
           <div className="flex items-center gap-3 px-1">
             {!brandImgError ? (
@@ -280,7 +290,7 @@ const AppWorkspace: React.FC = () => {
       </aside>
 
       {/* Mobile Compact Header (<= 52px) */}
-      <header className="lg:hidden sticky top-0 z-30 h-13 px-4 bg-white/90 dark:bg-[#0B1122]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between pt-safe">
+      <header className={`${isNativeApp ? '' : 'lg:hidden'} sticky top-0 z-30 h-13 px-4 bg-white/90 dark:bg-[#0B1122]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between pt-safe">
         <span className="text-base font-bold font-display tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
           DISCIPLINEX AI
         </span>
@@ -329,7 +339,7 @@ const AppWorkspace: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 w-full lg:pl-64 pb-24 lg:pb-10">
+      <main className={`flex-1 min-w-0 w-full pb-24 ${isNativeApp ? '' : 'lg:pl-64 lg:pb-10'}`}>
         <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
           <AnimatePresence mode="wait">
             <motion.div
@@ -378,7 +388,7 @@ const AppWorkspace: React.FC = () => {
 
       {/* Mobile Fixed Bottom Tab Bar */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B1122]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe"
+        className={`${isNativeApp ? '' : 'lg:hidden'} fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0B1122]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 pb-safe"
         aria-label="Mobile Bottom Navigation"
       >
         <div className="grid grid-cols-5 items-center h-15">
@@ -441,7 +451,7 @@ const AppWorkspace: React.FC = () => {
             setLiveVoiceOpen(true);
           }}
           aria-label="Open Live Voice AI Assistant"
-          className="inline-flex fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-40 min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-xs font-semibold items-center gap-2 shadow-xl shadow-indigo-950/40 hover:opacity-95 transition-opacity cursor-pointer"
+          className={`inline-flex fixed ${isNativeApp ? 'bottom-20 right-4' : 'bottom-20 lg:bottom-6 right-4 lg:right-6'} z-40 min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 text-white text-xs font-semibold items-center gap-2 shadow-xl shadow-indigo-950/40 hover:opacity-95 transition-opacity cursor-pointer"
         >
           <Mic className="w-4 h-4" />
           <span>Voice AI</span>
