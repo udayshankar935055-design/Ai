@@ -113,6 +113,22 @@ const AppWorkspace: React.FC = () => {
     };
   }, []);
 
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) {
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      window.alert(
+        isIOS
+          ? 'To install: open the Share menu in Safari, then choose “Add to Home Screen”.'
+          : 'If the install prompt is not showing yet, open your browser menu and choose “Install app” or “Add to Home screen”.'
+      );
+      return;
+    }
+
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice.outcome === 'accepted') setInstallPromptEvent(null);
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#070B19] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
@@ -127,6 +143,16 @@ const AppWorkspace: React.FC = () => {
   if ((!user && !isGuest) || needsEmailVerification) {
     return (
       <>
+        {!isPwaInstalled && (
+          <button
+            type="button"
+            onClick={() => void handleInstallApp()}
+            className="fixed top-4 right-4 z-50 min-h-[42px] px-3 rounded-xl border border-indigo-500/40 bg-[#111B38] text-indigo-200 text-sm font-semibold inline-flex items-center gap-2 shadow-lg cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            Install App
+          </button>
+        )}
         <AuthView />
         <BackgroundNotificationSetupModal
           open={notifSetupOpen}
@@ -152,22 +178,6 @@ const AppWorkspace: React.FC = () => {
   const handleStartFocusTask = (task: DisciplineTask) => {
     setFocusTask(task);
     setActiveTab('focus');
-  };
-
-  const handleInstallApp = async () => {
-    if (!installPromptEvent) {
-      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      window.alert(
-        isIOS
-          ? 'To install: open the Share menu in Safari, then choose “Add to Home Screen”.'
-          : 'If the install prompt is not showing yet, open your browser menu and choose “Install app” or “Add to Home screen”.'
-      );
-      return;
-    }
-
-    await installPromptEvent.prompt();
-    const choice = await installPromptEvent.userChoice;
-    if (choice.outcome === 'accepted') setInstallPromptEvent(null);
   };
 
   return (
