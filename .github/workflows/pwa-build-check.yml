@@ -41,7 +41,7 @@ jobs:
 
       - name: Build Android debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: chmod +x gradlew && ./gradlew assembleDebug
 
       - name: Save Android APK for testing
         uses: actions/upload-artifact@v4
