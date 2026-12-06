@@ -999,7 +999,6 @@ async function startServer() {
           return;
         }
         const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
-        const [year, month, day] = localNow.date.split('-').map(Number);
         const task = {
           title: 'Focus Session',
           category: 'Study',
