@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   CalendarClock,
+  Download,
   LayoutDashboard,
   Mic,
   Moon,
@@ -60,6 +61,11 @@ const MOBILE_BOTTOM_ITEMS: Array<{
   { id: 'coach', mobileLabel: 'Voice AI', icon: Sparkles },
 ];
 
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
 const AppWorkspace: React.FC = () => {
   const { user, profile, isGuest, authReady, needsEmailVerification, firestoreOnline } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -70,6 +76,8 @@ const AppWorkspace: React.FC = () => {
   const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const [brandImgError, setBrandImgError] = useState(false);
   const [notifSetupOpen, setNotifSetupOpen] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState<InstallPromptEvent | null>(null);
+  const [isPwaInstalled, setIsPwaInstalled] = useState(false);
 
   const NOTIFICATION_SETUP_SEEN_KEY = 'disciplinex_notification_setup_seen_v1';
 
@@ -82,6 +90,44 @@ const AppWorkspace: React.FC = () => {
       setNotifSetupOpen(true);
     }
   }, [authReady]);
+
+  useEffect(() => {
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setIsPwaInstalled(isStandalone);
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPromptEvent(event as InstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setIsPwaInstalled(true);
+      setInstallPromptEvent(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) {
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      window.alert(
+        isIOS
+          ? 'To install: open the Share menu in Safari, then choose “Add to Home Screen”.'
+          : 'If the install prompt is not showing yet, open your browser menu and choose “Install app” or “Add to Home screen”.'
+      );
+      return;
+    }
+
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice.outcome === 'accepted') setInstallPromptEvent(null);
+  };
 
   if (!authReady) {
     return (
@@ -97,6 +143,16 @@ const AppWorkspace: React.FC = () => {
   if ((!user && !isGuest) || needsEmailVerification) {
     return (
       <>
+        {!isPwaInstalled && (
+          <button
+            type="button"
+            onClick={() => void handleInstallApp()}
+            className="fixed top-4 right-4 z-50 min-h-[42px] px-3 rounded-xl border border-indigo-500/40 bg-[#111B38] text-indigo-200 text-sm font-semibold inline-flex items-center gap-2 shadow-lg cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            Install App
+          </button>
+        )}
         <AuthView />
         <BackgroundNotificationSetupModal
           open={notifSetupOpen}
@@ -156,6 +212,17 @@ const AppWorkspace: React.FC = () => {
             <Plus className="w-4 h-4" />
             New Task
           </button>
+
+          {!isPwaInstalled && (
+            <button
+              type="button"
+              onClick={() => void handleInstallApp()}
+              className="w-full min-h-[42px] mt-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-indigo-500/15 transition-colors cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Install App
+            </button>
+          )}
 
           <nav className="space-y-1" aria-label="Primary Navigation">
             {DESKTOP_NAV_ITEMS.map((item) => {
@@ -218,6 +285,17 @@ const AppWorkspace: React.FC = () => {
           DISCIPLINEX AI
         </span>
         <div className="flex items-center gap-2 shrink-0">
+          {!isPwaInstalled && (
+            <button
+              type="button"
+              onClick={() => void handleInstallApp()}
+              aria-label="Install DISCIPLINEX AI"
+              className="min-h-[38px] px-2.5 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install
+            </button>
+          )}
           <button
             type="button"
             onClick={handleOpenNewTask}
