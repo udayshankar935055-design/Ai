@@ -68,7 +68,10 @@ interface InstallPromptEvent extends Event {
 }
 
 const AppWorkspace: React.FC = () => {
-  const isNativeApp = Capacitor.isNativePlatform();
+  const isNativeApp = Capacitor.isNativePlatform() ||
+    Capacitor.getPlatform() !== 'web' ||
+    window.location.protocol === 'capacitor:' ||
+    (/(Android)/i.test(navigator.userAgent) && /; wv\)/i.test(navigator.userAgent));
   const { user, profile, isGuest, authReady, needsEmailVerification, firestoreOnline } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
