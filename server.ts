@@ -337,10 +337,10 @@ function getClientLocalClock(clientNowIso: unknown, requestedTimeZone: unknown):
 }
 
 function parseFromNowDurationMinutes(text: string): number | null {
-  const fromNow = /(abhi\\s*se|abhi\\s*se\\s*(?:lekar|leke|agle|agale)|अभी\\s*से|अभी\\s*से\\s*(?:लेकर|लेके|अगले|आगे)|from\\s+now|starting\\s+now|starting\\s+from\\s+now)/i.test(text);
+  const fromNow = /(abhi\s*se|abhi\s*se\s*(?:lekar|leke|agle|agale)|अभी\s*से|अभी\s*से\s*(?:लेकर|लेके|अगले|आगे)|from\s+now|starting\s+now|starting\s+from\s+now)/i.test(text);
   if (!fromNow) return null;
 
-  const hourMatch = text.match(/(\\d+|one|a|an|एक|डेढ़|सवा)\\s*(?:hours?|hrs?|घंटा|घंटे|घंटों)/i);
+  const hourMatch = text.match(/(\d+|one|a|an|एक|डेढ़|सवा)\s*(?:hours?|hrs?|घंटा|घंटे|घंटों)/i);
   if (hourMatch) {
     const token = hourMatch[1].toLowerCase();
     const amount = token === 'one' || token === 'a' || token === 'an' || token === 'एक'
@@ -349,7 +349,7 @@ function parseFromNowDurationMinutes(text: string): number | null {
     if (Number.isFinite(amount) && amount > 0 && amount <= 12) return Math.round(amount * 60);
   }
 
-  const minuteMatch = text.match(/(\\d+|one|a|an|एक|आधा)\\s*(?:minutes?|mins?|मिनट)/i);
+  const minuteMatch = text.match(/(\d+|one|a|an|एक|आधा)\s*(?:minutes?|mins?|मिनट)/i);
   if (minuteMatch) {
     const token = minuteMatch[1].toLowerCase();
     const amount = token === 'one' || token === 'a' || token === 'an' || token === 'एक'
