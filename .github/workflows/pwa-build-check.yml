@@ -1,0 +1,51 @@
+name: PWA and Android build check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [pwa-install-support]
+
+permissions:
+  contents: read
+
+jobs:
+  build-web-and-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install project packages
+        run: npm install --include=dev
+
+      - name: Check TypeScript
+        run: npm run check
+
+      - name: Build website
+        run: npm run build
+
+      - name: Prepare Android project
+        run: npx cap sync android && node scripts/configure-android.mjs
+
+      - name: Build Android debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Save Android APK for testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: disciplinex-ai-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
