@@ -226,6 +226,10 @@ public class MainActivity extends BridgeActivity {
 
         Bridge currentBridge = getBridge();
         if (currentBridge != null && currentBridge.getWebView() != null) {
+            // Use the real device-width viewport rather than a desktop-style wide WebView layout.
+            currentBridge.getWebView().getSettings().setUseWideViewPort(false);
+            currentBridge.getWebView().getSettings().setLoadWithOverviewMode(false);
+            currentBridge.getWebView().getSettings().setTextZoom(100);
             currentBridge.getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
             currentBridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(currentBridge) {
                 @Override
